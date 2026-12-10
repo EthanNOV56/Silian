@@ -1,0 +1,12 @@
+[Unit]
+Description=Silian Automated WAL-Safe Backup (%i)
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=SILIAN_REPO_ROOT=%h/silian
+Environment=SILIAN_RUNTIME_ROOT=%h/silian-data
+ExecStart=/usr/bin/env bash -c 'exec "${SILIAN_REPO_ROOT}/deploy/docker/silian-ctl.sh" backup "$1" scheduled' -- %i
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6

@@ -1,0 +1,14 @@
+CREATE TABLE metadata(domain TEXT PRIMARY KEY,writer_term INTEGER NOT NULL);
+INSERT INTO metadata VALUES('local',0);
+CREATE TABLE actors(id TEXT PRIMARY KEY);
+INSERT INTO actors VALUES('a'),('b');
+CREATE TABLE credentials(digest BLOB PRIMARY KEY,actor TEXT NOT NULL REFERENCES actors,revoked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE conversations(id TEXT PRIMARY KEY,kind TEXT NOT NULL,head INTEGER NOT NULL DEFAULT 0,audience_version INTEGER NOT NULL DEFAULT 1);
+INSERT INTO conversations(id,kind) VALUES('dm-a','private'),('dm-b','private'),('g','group');
+CREATE TABLE members(conversation TEXT REFERENCES conversations,actor TEXT REFERENCES actors,since INTEGER NOT NULL,until INTEGER,PRIMARY KEY(conversation,actor,since));
+INSERT INTO members VALUES('dm-a','a',0,NULL),('dm-b','b',0,NULL),('g','a',0,NULL),('g','b',0,NULL);
+CREATE TABLE inbox(receive_order INTEGER PRIMARY KEY,input_id TEXT NOT NULL UNIQUE,instance TEXT NOT NULL,actor TEXT NOT NULL REFERENCES actors,conversation TEXT NOT NULL REFERENCES conversations,client_key TEXT NOT NULL,payload TEXT NOT NULL,received_at INTEGER NOT NULL,known_at INTEGER,disposition TEXT NOT NULL DEFAULT 'pending',wake_at INTEGER,UNIQUE(instance,actor,conversation,client_key));
+CREATE TABLE events(message_id TEXT PRIMARY KEY,conversation TEXT NOT NULL REFERENCES conversations,seq INTEGER NOT NULL,input_id TEXT NOT NULL REFERENCES inbox(input_id),kind TEXT NOT NULL,body TEXT NOT NULL,occurred_at INTEGER NOT NULL,audience_version INTEGER NOT NULL,format INTEGER NOT NULL DEFAULT 1,UNIQUE(conversation,seq));
+CREATE UNIQUE INDEX one_user_event ON events(input_id) WHERE kind='user_message';
+CREATE TABLE event_readers(message_id TEXT REFERENCES events,actor TEXT REFERENCES actors,PRIMARY KEY(message_id,actor));
+PRAGMA user_version=1;

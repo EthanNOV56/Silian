@@ -1,0 +1,22 @@
+# Keep Docker build context lean and never leak local secrets or build outputs.
+.git/
+.gitignore
+.dockerignore
+.neutrality-local.txt
+target/
+data/
+.silian/
+.silian-quickstart/
+.debug/
+.env
+.env.*
+.env.quickstart
+local.toml
+personas/
+docs/
+tests/
+bridges/
+**/__pycache__/
+**/*.py[cod]
+**/node_modules/
+crates/admin/web/dist/

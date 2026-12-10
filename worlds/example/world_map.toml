@@ -1,0 +1,177 @@
+# Persona-neutral shared world map pack: Example City (`example`)
+# Any persona can mount onto `world_id = "example"` and share location IDs,
+# weather anchor, and cross-persona shared world events.
+schema_version = 1
+world_id = "example"
+world_rev = 1
+display_name = "示例日常街区"
+timezone = "Asia/Shanghai"
+tz_offset_ms = 28800000
+
+[external_anchor]
+anchor_label = "示例城市"
+latitude = 30.2741
+longitude = 120.1551
+holiday_calendar = "cn_basic"
+
+[[locations]]
+id = "home:bedroom"
+name = "家里卧室"
+zone = "home"
+indoor = true
+reply_friction = "low"
+affordances = ["sleep", "rest", "read", "listen_music"]
+ambient_tags = ["安静", "遮光窗帘", "床头小台灯"]
+
+[[locations]]
+id = "home:study"
+name = "家里书房"
+zone = "home"
+indoor = true
+reply_friction = "low"
+affordances = ["work", "code", "game", "read", "notes", "listen_music", "idle"]
+ambient_tags = ["木质书桌", "护眼台灯", "窗外街景"]
+
+[[locations]]
+id = "home:living"
+name = "家里客厅与厨房"
+zone = "home"
+indoor = true
+reply_friction = "low"
+affordances = ["eat", "cook", "rest", "idle", "shower"]
+ambient_tags = ["手冲壶", "沙发", "阳台绿植"]
+
+[[locations]]
+id = "street:conv_store"
+name = "楼下便利店"
+zone = "neighborhood"
+indoor = true
+reply_friction = "medium"
+affordances = ["buy_snack", "errand"]
+ambient_tags = ["24小时营业", "冷柜饮品", "热食货架"]
+
+[[locations]]
+id = "street:noodle_shop"
+name = "街角面馆"
+zone = "neighborhood"
+indoor = true
+reply_friction = "medium"
+open_hour = 7
+close_hour = 22
+affordances = ["meal_out"]
+ambient_tags = ["现煮汤面", "热气腾腾", "家常味道"]
+
+[[locations]]
+id = "street:cafe"
+name = "街角独立咖啡馆"
+zone = "neighborhood"
+indoor = true
+reply_friction = "medium"
+open_hour = 9
+close_hour = 21
+affordances = ["cafe_work", "coffee", "read", "notes"]
+ambient_tags = ["浅烘手冲", "木头长桌", "窗边绿荫"]
+
+[[locations]]
+id = "park:riverside"
+name = "河滨公园步道"
+zone = "neighborhood"
+indoor = false
+reply_friction = "medium"
+affordances = ["walk", "listen_music", "rest"]
+ambient_tags = ["晚风", "沿河灯光", "树影"]
+
+[[locations]]
+id = "transit:metro_station"
+name = "地铁站"
+zone = "downtown"
+indoor = true
+reply_friction = "medium"
+open_hour = 5
+close_hour = 23
+affordances = ["commute"]
+ambient_tags = ["换乘通道", "屏蔽门提示音", "人潮"]
+
+[[locations]]
+id = "downtown:bookstore"
+name = "老城区书店"
+zone = "downtown"
+indoor = true
+reply_friction = "medium"
+open_hour = 10
+close_hour = 21
+affordances = ["read", "browse"]
+ambient_tags = ["木质楼梯", "安静书架", "纸页清香"]
+
+# Bidirectional local and metro paths
+[[edges]]
+from = "home:bedroom"
+to = "home:study"
+mode = "walk"
+travel_ms = 60000
+bidirectional = true
+transit_friction = "low"
+
+[[edges]]
+from = "home:bedroom"
+to = "home:living"
+mode = "walk"
+travel_ms = 60000
+bidirectional = true
+transit_friction = "low"
+
+[[edges]]
+from = "home:study"
+to = "home:living"
+mode = "walk"
+travel_ms = 60000
+bidirectional = true
+transit_friction = "low"
+
+[[edges]]
+from = "home:living"
+to = "street:conv_store"
+mode = "walk"
+travel_ms = 240000
+bidirectional = true
+transit_friction = "low"
+
+[[edges]]
+from = "street:conv_store"
+to = "street:noodle_shop"
+mode = "walk"
+travel_ms = 300000
+bidirectional = true
+transit_friction = "medium"
+
+[[edges]]
+from = "street:conv_store"
+to = "street:cafe"
+mode = "walk"
+travel_ms = 420000
+bidirectional = true
+transit_friction = "medium"
+
+[[edges]]
+from = "street:conv_store"
+to = "park:riverside"
+mode = "walk"
+travel_ms = 720000
+bidirectional = true
+transit_friction = "medium"
+
+[[edges]]
+from = "street:conv_store"
+to = "transit:metro_station"
+mode = "walk"
+travel_ms = 480000
+bidirectional = true
+transit_friction = "medium"
+
+[[edges]]
+from = "transit:metro_station"
+to = "downtown:bookstore"
+mode = "metro"
+travel_ms = 1200000
+bidirectional = true
+transit_friction = "high"

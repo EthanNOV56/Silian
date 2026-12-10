@@ -1,0 +1,16 @@
+[package]
+name = "silian-world"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+silian-protocol = { path = "../protocol" }
+toml = { workspace = true }
+
+[lints]
+workspace = true

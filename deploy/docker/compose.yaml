@@ -1,0 +1,66 @@
+# Silian 独立全 Docker 多实例编排模板（Protocol-Only）
+#
+# 架构原则：
+#   1. 严格仅编排 Silian 引擎本体，不捆绑或背书任何第三方非官方 IM 客户端容器；
+#   2. Admin WebUI (8174) 与可选标准 OneBot v11 反向 WS (6199) 均严格默认仅绑定宿主机回环 127.0.0.1；
+#   3. 出站模型与插件调用经 silian-egress 网络发出，支持在 Admin WebUI「模型与网络」中显式配置全局/源级代理；
+#   4. 零配置文件启动：默认使用镜像内 `CMD ["serve"]`，仅凭 SILIAN_ADMIN_TOKEN 即可健康启动进入待初始化就绪态，
+#      登录 Admin WebUI 完成 Provider Source / Model / Routing 配置后不重启热切生效。
+#      若需挂载静态配置，可将 `silian.toml` 放到 `${INSTANCE_DIR}/config/` 并通过 compose.override.yaml 覆盖 command。
+
+name: "silian-${SILIAN_INSTANCE:-example}"
+
+services:
+  silian:
+    image: "silian:${SILIAN_IMAGE_TAG:-latest}"
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: "${SILIAN_INSTANCE:-example}-silian"
+    hostname: "${SILIAN_INSTANCE:-example}-silian"
+    user: "${SILIAN_UID:-1000}:${SILIAN_GID:-1000}"
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 20s
+    mem_limit: "${SILIAN_MEM_LIMIT:-768m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file:
+      - path: "${SILIAN_SHARED_PROVIDERS_ENV:-${INSTANCE_DIR:-./data/example}/shared.env}"
+        required: false
+      - path: "${INSTANCE_DIR:-./data/example}/.env"
+        required: false
+    environment:
+      - SILIAN_DATA_DIR=/data/silian-db
+      - SILIAN_ADMIN_BIND=0.0.0.0:8174
+      - SILIAN_ADMIN_ALLOW_NON_LOOPBACK=true
+      - TZ=${TZ:-Asia/Shanghai}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Admin WebUI 宿主机端口严格仅绑定回环 127.0.0.1
+      - "127.0.0.1:${SILIAN_ADMIN_PORT:-8174}:8174"
+      # 可选标准 OneBot v11 反向 WebSocket 端口（默认严格仅绑定回环 127.0.0.1）
+      - "127.0.0.1:${SILIAN_ONEBOT_PORT:-6199}:6199"
+    volumes:
+      - "${INSTANCE_DIR:-./data/example}/silian-db:/data/silian-db"
+      - "${INSTANCE_DIR:-./data/example}/logs:/data/logs"
+      - "${INSTANCE_DIR:-./data/example}/config:/data/config:ro"
+      - "${INSTANCE_DIR:-./data/example}/assets:/data/assets:ro"
+      - "${SILIAN_PLUGINS_BIN_DIR:-${INSTANCE_DIR:-./data/example}/plugins-bin}:/data/plugins/bin:ro"
+      - "${INSTANCE_DIR:-./data/example}/knowledge:/data/silian-db/knowledge"
+    networks:
+      - silian-egress
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8174/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+networks:
+  silian-egress:
+    driver: bridge

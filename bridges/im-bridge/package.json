@@ -1,0 +1,27 @@
+{
+  "name": "@silian/im-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Pluggable UDS IPC to OneBot v11 WebSocket bridge framework for Silian",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "tsx --test test/*.test.ts",
+    "test:unit": "tsx --test test/short-id.test.ts test/protobuf.test.ts test/onebot-codec.test.ts test/mock-bridge.test.ts"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.14",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

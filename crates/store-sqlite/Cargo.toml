@@ -1,0 +1,27 @@
+[package]
+name = "silian-store-sqlite"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+base64 = { workspace = true }
+rusqlite = { workspace = true, features = ["backup"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+silian-kernel = { path = "../kernel" }
+silian-memory = { path = "../memory" }
+silian-policy = { path = "../policy" }
+silian-protocol = { path = "../protocol" }
+silian-world = { path = "../world" }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+silian-model = { path = "../model" }
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture & Design Documentation
+    url: https://github.com/EthanNOV56/silian/blob/main/docs/architecture/README.md
+    about: Browse Silian's architecture guides, kernel design docs, and workflow manuals before asking a question.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/EthanNOV56/silian/blob/main/SECURITY.md
+    about: Report security vulnerabilities privately via GitHub Security Advisories — never open a public issue.
+  - name: Roadmap & Upcoming Milestones
+    url: https://github.com/EthanNOV56/silian/blob/main/ROADMAP.md
+    about: Check planned channels, plugin marketplace milestones, and long-horizon goals.

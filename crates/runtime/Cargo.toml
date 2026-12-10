@@ -1,0 +1,34 @@
+[package]
+name = "silian-runtime"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+base64 = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+silian-channel-api = { path = "../channel-api" }
+silian-kernel = { path = "../kernel" }
+silian-memory = { path = "../memory" }
+silian-model = { path = "../model" }
+silian-plugin-api = { path = "../plugin-api" }
+silian-plugin-draw = { path = "../../plugins/builtin/plugin-draw" }
+silian-plugin-media-life = { path = "../../plugins/builtin/plugin-media-life" }
+silian-plugin-meme = { path = "../../plugins/builtin/plugin-meme" }
+silian-protocol = { path = "../protocol" }
+silian-store-sqlite = { path = "../store-sqlite" }
+silian-world = { path = "../world" }
+tracing = { workspace = true }
+
+[dev-dependencies]
+silian-admin = { path = "../admin" }
+silian-channel-onebot = { path = "../channels/onebot" }
+silian-channel-webchat = { path = "../channels/webchat" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time"] }
+
+[lints]
+workspace = true

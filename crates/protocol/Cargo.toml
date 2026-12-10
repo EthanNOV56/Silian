@@ -1,0 +1,15 @@
+[package]
+name = "silian-protocol"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+silian-channel-api = { path = "../channel-api" }
+
+[lints]
+workspace = true

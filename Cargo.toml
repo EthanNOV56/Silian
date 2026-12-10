@@ -1,0 +1,81 @@
+[package]
+name = "silian"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+repository = "https://github.com/EthanNOV56/silian"
+description = "Silian — Full-stack AI-Native Companion Platform with persistent life-history kernel, multi-channel adapters, and Extended MCP plugin ecosystem"
+publish = false
+
+[dependencies]
+silian-admin = { path = "crates/admin" }
+silian-channel-api = { path = "crates/channel-api" }
+silian-channel-onebot = { path = "crates/channels/onebot" }
+silian-channel-webchat = { path = "crates/channels/webchat" }
+silian-runtime = { path = "crates/runtime" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
+tracing = { workspace = true }
+
+[workspace]
+members = [
+    "crates/admin",
+    "crates/channel-api",
+    "crates/channels/*",
+    "crates/kernel",
+    "crates/memory",
+    "crates/model",
+    "crates/plugin-api",
+    "crates/policy",
+    "crates/protocol",
+    "crates/runtime",
+    "crates/store-sqlite",
+    "crates/world",
+    "plugins/builtin/*",
+]
+resolver = "3"
+
+[workspace.package]
+license = "AGPL-3.0-only"
+repository = "https://github.com/EthanNOV56/silian"
+
+[workspace.dependencies]
+axum = "0.8"
+base64 = "0.23"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls", "http2", "charset", "system-proxy", "socks"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = "1"
+toml = "1"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+zeroize = { version = "1", features = ["derive"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+debug = "line-tables-only"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+await_holding_lock = "deny"
+dbg_macro = "deny"
+exit = "deny"
+string_slice = "deny"
+indexing_slicing = "deny"
+
+[lints]
+workspace = true

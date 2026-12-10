@@ -1,0 +1,15 @@
+/target
+/.silian/
+/.silian-quickstart/
+/local.toml
+/.debug/
+.env
+.env.*
+.env.quickstart
+.neutrality-local.txt
+node_modules/
+/bridges/*/dist/
+/crates/admin/web/dist/
+/data/
+__pycache__/
+*.py[cod]

@@ -1,0 +1,57 @@
+name: Feature Request
+description: Propose a new capability, channel adapter, model protocol, or UX enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We welcome thoughtful proposals that align with Silian's architecture and core thesis (*not an imitation of humanity, but an inhabitant of the silicon world*).
+        Please check [`ROADMAP.md`](../../ROADMAP.md) and [`docs/architecture/README.md`](../../docs/architecture/README.md) first to see if this is already planned.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area
+      options:
+        - Cognitive Pipeline & Prompt Architecture
+        - Memory, Graph & Privacy Isolation
+        - Shared World, Sleep/Life Rhythm & Proactive Companion
+        - Channel Adapter (silian-channel-api) / IM Bridge
+        - Provider Hub & Model Protocols
+        - Admin WebUI v2 UX
+        - Hybrid Plugin Runtime / Extended MCP SDK
+        - Deployment, Backup & Operations
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement / Motivation
+      description: What user or developer pain point does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design / Caller-Facing Behavior
+      description: Describe the expected UX, API/CLI contract, privacy boundaries, or configuration behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered & Trade-offs
+      description: Could this live as an external Extended MCP Sidecar plugin instead of core kernel code?
+
+  - type: checkboxes
+    id: willing
+    attributes:
+      label: Contribution Interest
+      options:
+        - label: I am willing to collaborate on a contract/PR following AGENTS.md and production-readiness.md.
+          required: false

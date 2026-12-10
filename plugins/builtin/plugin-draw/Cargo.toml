@@ -1,0 +1,24 @@
+[package]
+name = "silian-plugin-draw"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+base64 = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+silian-memory = { path = "../../../crates/memory" }
+silian-model = { path = "../../../crates/model" }
+silian-plugin-api = { path = "../../../crates/plugin-api" }
+silian-protocol = { path = "../../../crates/protocol" }
+silian-world = { path = "../../../crates/world" }
+toml = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

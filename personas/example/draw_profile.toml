@@ -1,0 +1,34 @@
+# 中性示例角色绘画设定模板（供 plugin-draw 加载）
+# 绘图服务配置与密钥统一在 Admin WebUI「模型与网络」中托管，严禁写入本文件。
+
+profile_id = "example"
+label = "林微 / Example Companion"
+
+# 基础外貌与画风约束；具体地点、服装与光线由场景描述决定
+identity = "年轻人物（林微），自然齐肩深棕色短发，温和清澈的眼眸，日常自然妆感；服装、道具与背景严格按场景描述自然变化。"
+
+style = "精致细腻的现代插画风格：干净线稿、柔和自然光影、真实布料与环境质感，画面完成度高。"
+
+default_aspect_ratio = "3:4"
+default_area = "2K"
+default_clothing_bed = "米白色或浅灰色宽松长袖纯棉居家睡衣"
+default_clothing_general = "浅色简约针织衫或休闲外套等日常便装"
+
+# 参考图路径列表（相对本文件所在目录；按需自行放置图片后填写）
+reference_images = []
+
+negatives = [
+  "不要文字、字幕、水印、logo或UI",
+  "不要多余肢体、畸形手指或错误关节",
+  "不要出现其他作品的角色特征",
+]
+
+forbidden_terms = []
+
+meta_forbidden_terms = [
+  "平行时间线",
+  "IF线",
+  "如果天灾",
+  "假如",
+  "假设",
+]

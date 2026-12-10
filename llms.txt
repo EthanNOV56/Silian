@@ -1,0 +1,85 @@
+# Silian
+
+> Not an imitation of humanity, but an inhabitant of the silicon world.
+
+Silian is a full-stack AI-Native Companion Platform written in Rust 2024 (`unsafe_code = deny`) with an embedded Vue 3 + TypeScript Admin WebUI v2, single-writer event-sourced `SQLite WAL` life history, 5-role orthogonal cognition, hybrid memory with structural cross-audience privacy walls, autonomous world & sleep rhythm, multi-channel adapters (WebChat, OneBot v11, `@silian/im-bridge`), and an out-of-process Extended MCP plugin runtime.
+
+- License: `AGPL-3.0-only`
+- Repository: https://github.com/EthanNOV56/silian
+- Current version: `0.1.0`
+
+## Quickstart & AI-Agent Deployment
+
+- [AI-Agent Deployment Runbook](docs/deploy-for-agents.md): Deterministic, non-interactive deployment contract for coding agents (preflight checks, native vs Docker decision table, verified env vars, health probes, security guardrails, troubleshooting).
+- [One-Command Quickstart Script](scripts/quickstart.sh): `./scripts/quickstart.sh --check`, `./scripts/quickstart.sh --build-only`, `./scripts/quickstart.sh`.
+- [README (English)](README.md) · [README (简体中文)](README_CN.md)
+- [Docker Multi-Instance Ops Guide](deploy/docker/README.md) · [Compose Template](deploy/docker/compose.yaml) · [Control Script](deploy/docker/silian-ctl.sh)
+- [Agent Workflow Entry](AGENTS.md) · [Production-Readiness Redlines](docs/workflow/production-readiness.md)
+
+## Verified CLI Commands
+
+```bash
+# Inspect CLI usage & version (exit 0)
+silian --help
+silian --version
+
+# One-command local launch (builds embedded WebUI + Rust binary, generates 0600 token, starts Admin :8174 + WebChat :8173)
+./scripts/quickstart.sh
+
+# Manual zero-config unified server (Admin WebUI + WebChat on one shared Runtime)
+export SILIAN_ADMIN_TOKEN="$(openssl rand -hex 24)"
+export SILIAN_PERSONA_DIR="personas/example"
+export SILIAN_WORLD_DIR="worlds/example"
+silian serve --webchat
+
+# Standalone browser WebChat (127.0.0.1:8173)
+silian chat [--data-dir <dir>] [--providers <path>]
+
+# Maintenance & WAL-safe backups
+silian backup snapshot --out <dir> [--data-dir <dir>] [--config-dir <dir>] [--include-secrets]
+silian backup verify --snapshot <dir>
+silian memory status
+silian memory reindex [--data-dir <dir>] [--providers <path>] [--fts-only] [--reset]
+silian world tick [--at <epoch_ms>]
+```
+
+## Key Environment Variables (`silian serve`)
+
+- `SILIAN_DATA_DIR`: Data directory (default `.silian`)
+- `SILIAN_ADMIN_TOKEN` / `SILIAN_ADMIN_TOKEN_ENV`: Admin WebUI secret (`>= 16` bytes; required without `--config`)
+- `SILIAN_ADMIN_BIND`: Admin WebUI listen address (default `127.0.0.1:8174`; loopback-only unless `SILIAN_ADMIN_ALLOW_NON_LOOPBACK=true`)
+- `SILIAN_WEBCHAT_BIND`: Enable WebChat on `silian serve` (e.g. `127.0.0.1:8173`; `--webchat` defaults to `127.0.0.1:8173`)
+- `SILIAN_PERSONA_DIR`: Persona directory (`persona_origin.toml`, optional `worldbook.toml` & `life_profile.toml`)
+- `SILIAN_PERSONA_ORIGIN` / `SILIAN_PERSONA_WORLDBOOK`: Explicit paths taking precedence over `SILIAN_PERSONA_DIR`
+- `SILIAN_WORLD_DIR`: World directory (`world_map.toml`); combined with `life_profile.toml` activates autonomous world & sleep rhythm
+- `SILIAN_WORLD_MAP` / `SILIAN_LIFE_PROFILE`: Explicit world/life paths taking precedence over directory vars
+- `SILIAN_ONEBOT_LISTEN` / `SILIAN_ONEBOT_SELF_ID` / `SILIAN_ONEBOT_TOKEN`: Optional standard OneBot v11 Reverse WS (`127.0.0.1:6199/ws`)
+
+## Architecture & Codebase Map
+
+- [Architecture Guide Index](docs/architecture/README.md)
+- [Cognition & L1-L6 Prompts](docs/architecture/cognitive-and-prompt.md)
+- [Memory & Privacy Isolation](docs/architecture/memory-and-privacy.md)
+- [World & Life Rhythm](docs/architecture/world-and-life-rhythm.md)
+- [Channels & Bridge](docs/architecture/channel-and-bridge.md)
+- [Provider Hub & Admin WebUI](docs/architecture/provider-hub-and-webui.md)
+- [Vision, Media & Knowledge Base](docs/architecture/vision-media-and-tools.md)
+- Core Rust crates: `src/main.rs`, `crates/runtime`, `crates/kernel`, `crates/world`, `crates/memory`, `crates/policy`, `crates/model`, `crates/store-sqlite`, `crates/protocol`, `crates/admin` (+ Vue 3 SPA `crates/admin/web`), `crates/channel-api`, `crates/channels/webchat`, `crates/channels/onebot`
+- Neutral examples: `personas/example/` (`林微`), `worlds/example/` (`示例日常街区`)
+
+## Plugin Ecosystem & SDKs
+
+- [Plugin Runtime & Extended MCP SDK Guide](docs/architecture/plugin-runtime-and-sdk.md)
+- [Machine-Readable Plugin Registry](docs/registry/plugins.json)
+- [Rust Plugin API & MCP Shell](crates/plugin-api)
+- [Python Stdlib Extended MCP SDK](sdk/python/silian_mcp)
+- [Reference Sidecar Example](plugins/examples/hello-sidecar)
+- Built-in Rust Native Plugins: `plugins/builtin/plugin-draw`, `plugins/builtin/plugin-meme`, `plugins/builtin/plugin-media-life`
+
+## Security & Engineering Invariants
+
+- Rust `[workspace.lints]`: `unsafe_code = "deny"` and 11 strict Clippy lints (`unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `await_holding_lock`, `dbg_macro`, `exit`, `string_slice`, `indexing_slicing` = `deny`).
+- Pure-Rust TLS (`rustls` only; zero `openssl` / `openssl-sys` / `native-tls` / `foreign-types`, enforced in `deny.toml` and `scripts/prod-check.sh`).
+- Zero TypeScript non-null assertions (`!`) in `crates/admin/web/src` and `bridges/im-bridge/src`.
+- Zero production `assert` and zero third-party `pip` runtime dependencies in `sdk/python/silian_mcp` and `plugins/examples/hello-sidecar`.
+- Loopback-first binding (`127.0.0.1`) for Admin WebUI, WebChat, and OneBot; `ChaCha20-Poly1305` encrypted API key custody; full verification gate via `./scripts/prod-check.sh`.

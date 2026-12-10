@@ -1,0 +1,229 @@
+# Instance-specific life rhythm & activity templates for `example`
+# Mounted onto the shared `example` world map.
+schema_version = 1
+persona_id = "example"
+world_id = "example"
+home_location_id = "home:study"
+sleep_location_id = "home:bedroom"
+
+[sleep]
+preferred_bed_hour = 0
+preferred_wake_hour = 8
+target_sleep_ms = 27000000       # 7.5 hours
+night_owl_bp = 6200              # 略偏晚睡作息，周末偶尔晚起
+insomnia_sensitivity_bp = 4200   # 睡前高刺激活动后有一定失眠倾向
+weekend_late_bonus_ms = 5400000  # 周末/节假日允许晚睡晚起 1.5 小时
+nap_enabled = true
+wake_buffer_min_ms = 300000      # 醒来缓冲 5~18 分钟再批量看消息
+wake_buffer_max_ms = 1080000
+
+[[activities]]
+id = "deep_work"
+title = "专注处理手头项目"
+affordance = "work"
+interruptibility = "hard_busy"
+min_duration_ms = 1800000        # 30m
+max_duration_ms = 3600000        # 60m
+checkpoint_ms = 1200000          # 专注 20 分钟可能中场抬头瞥一眼
+preferred_hours = [10, 11, 14, 15, 16, 20, 21]
+indoor_only = true
+energy_delta_per_hour = -700
+social_delta_per_hour = -200
+stimulation_bp = 6800
+engrossing_bp = 8200
+weight = 140
+share_summary = "正在书房专心处理手头的一点事情"
+
+[[activities]]
+id = "play_puzzle_game"
+title = "玩单机解谜游戏"
+affordance = "game"
+interruptibility = "hard_busy"
+min_duration_ms = 1800000        # 30m
+max_duration_ms = 3900000        # 65m
+checkpoint_ms = 1500000          # 玩 25 分钟中场可能抬头瞥一眼手机
+preferred_hours = [20, 21, 22, 23]
+indoor_only = true
+energy_delta_per_hour = -450
+social_delta_per_hour = 100
+stimulation_bp = 7600
+engrossing_bp = 8800
+weight = 100
+share_summary = "正在电脑前专心玩解谜游戏，没怎么看手机"
+
+[[activities]]
+id = "organize_notes"
+title = "整理日常与读书笔记"
+affordance = "notes"
+interruptibility = "soft_busy"
+min_duration_ms = 1500000        # 25m
+max_duration_ms = 2700000        # 45m
+preferred_hours = [9, 10, 11, 15, 16, 17, 21]
+indoor_only = true
+energy_delta_per_hour = -250
+social_delta_per_hour = 150
+stimulation_bp = 3500
+engrossing_bp = 4500
+weight = 150
+share_summary = "正在顺手理一下之前的零碎笔记"
+
+[[activities]]
+id = "listen_music_idle"
+title = "放空听歌"
+affordance = "listen_music"
+interruptibility = "free"
+min_duration_ms = 1200000        # 20m
+max_duration_ms = 2700000        # 45m
+preferred_hours = [9, 10, 13, 14, 17, 18, 21, 22, 23]
+indoor_only = true
+energy_delta_per_hour = 500
+social_delta_per_hour = 600
+stimulation_bp = 1800
+engrossing_bp = 2000
+weight = 210
+share_summary = "正靠着椅背放空听歌，随时能回消息"
+
+[[activities]]
+id = "sofa_scroll_rest"
+title = "窝在客厅刷手机歇会儿"
+affordance = "rest"
+interruptibility = "free"
+min_duration_ms = 1200000        # 20m
+max_duration_ms = 2400000        # 40m
+preferred_hours = [9, 11, 13, 15, 16, 19, 20, 22, 23]
+indoor_only = true
+energy_delta_per_hour = 450
+social_delta_per_hour = 550
+stimulation_bp = 2400
+engrossing_bp = 2500
+weight = 200
+share_summary = "正窝在沙发上随便刷会儿手机，有空聊"
+
+[[activities]]
+id = "tea_break_idle"
+title = "泡杯热饮发呆看窗外"
+affordance = "idle"
+interruptibility = "free"
+min_duration_ms = 900000         # 15m
+max_duration_ms = 2100000        # 35m
+preferred_hours = [10, 14, 15, 16, 17, 20, 21]
+indoor_only = true
+energy_delta_per_hour = 400
+social_delta_per_hour = 500
+stimulation_bp = 1600
+engrossing_bp = 1800
+weight = 180
+share_summary = "刚泡了杯热的靠着歇会儿，手机就在手边"
+
+[[activities]]
+id = "shower_refresh"
+title = "洗漱冲澡"
+affordance = "shower"
+interruptibility = "hard_busy"
+min_duration_ms = 900000         # 15m
+max_duration_ms = 1500000        # 25m
+preferred_hours = [22, 23]
+indoor_only = true
+energy_delta_per_hour = 600
+social_delta_per_hour = 300
+stimulation_bp = 2200
+engrossing_bp = 1000
+weight = 120
+share_summary = "刚才去洗漱冲澡没带手机"
+
+[[activities]]
+id = "home_meal"
+title = "在家吃点东西"
+affordance = "eat"
+interruptibility = "soft_busy"
+min_duration_ms = 1200000        # 20m
+max_duration_ms = 2100000        # 35m
+preferred_hours = [8, 9, 12, 13, 18, 19]
+indoor_only = true
+energy_delta_per_hour = 800
+social_delta_per_hour = 200
+stimulation_bp = 2000
+engrossing_bp = 2000
+weight = 200
+share_summary = "正在客厅随便对付一口饭"
+
+[[activities]]
+id = "conv_store_run"
+title = "下楼便利店买饮料零食"
+affordance = "buy_snack"
+interruptibility = "soft_busy"
+min_duration_ms = 600000         # 10m
+max_duration_ms = 1200000        # 20m
+preferred_hours = [10, 14, 15, 16, 21, 22]
+avoid_rain = true
+energy_delta_per_hour = 200
+social_delta_per_hour = 200
+stimulation_bp = 2600
+engrossing_bp = 1500
+weight = 110
+share_summary = "刚下楼去便利店顺手买瓶饮料和吃的"
+
+[[activities]]
+id = "noodle_meal_out"
+title = "去街角面馆吃碗面"
+affordance = "meal_out"
+interruptibility = "soft_busy"
+min_duration_ms = 1500000        # 25m
+max_duration_ms = 2400000        # 40m
+preferred_hours = [12, 13, 18, 19]
+avoid_rain = true
+energy_delta_per_hour = 900
+social_delta_per_hour = 100
+stimulation_bp = 2800
+engrossing_bp = 2200
+weight = 115
+share_summary = "在街角面馆吃碗热汤面"
+
+[[activities]]
+id = "cafe_reading"
+title = "在街角咖啡馆看书敲点东西"
+affordance = "cafe_work"
+interruptibility = "soft_busy"
+min_duration_ms = 1800000        # 30m
+max_duration_ms = 3600000        # 60m
+preferred_hours = [10, 11, 14, 15, 16]
+avoid_rain = false
+energy_delta_per_hour = 100
+social_delta_per_hour = 250
+stimulation_bp = 4200
+engrossing_bp = 5000
+weight = 95
+share_summary = "在街角咖啡馆点杯手冲看会儿书"
+
+[[activities]]
+id = "riverside_walk"
+title = "去河滨公园吹风散步"
+affordance = "walk"
+interruptibility = "soft_busy"
+min_duration_ms = 1500000        # 25m
+max_duration_ms = 3000000        # 50m
+preferred_hours = [17, 18, 19, 20]
+avoid_rain = true
+energy_delta_per_hour = 400
+social_delta_per_hour = 500
+stimulation_bp = 2400
+engrossing_bp = 2000
+weight = 100
+share_summary = "在河滨步道吹风遛弯"
+
+[[activities]]
+id = "weekend_bookstore"
+title = "周末去老城区书店逛逛"
+affordance = "browse"
+interruptibility = "soft_busy"
+min_duration_ms = 2700000        # 45m
+max_duration_ms = 5400000        # 90m
+preferred_hours = [11, 13, 14, 15, 16]
+weekend_only = true
+avoid_rain = true
+energy_delta_per_hour = 100
+social_delta_per_hour = 200
+stimulation_bp = 3200
+engrossing_bp = 4000
+weight = 130
+share_summary = "周末坐地铁来老城区书店翻书"

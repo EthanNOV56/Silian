@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "silian-mcp"
+version = "0.1.0"
+description = "Zero-dependency Python SDK for building out-of-process Extended MCP Sidecar plugins for Silian"
+readme = "README.md"
+license = { text = "AGPL-3.0-only" }
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["silian", "mcp", "sidecar", "plugin", "jsonrpc"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/EthanNOV56/silian"
+Repository = "https://github.com/EthanNOV56/silian"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["silian_mcp*"]

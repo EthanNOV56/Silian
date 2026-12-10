@@ -1,0 +1,19 @@
+[package]
+name = "silian-channel-webchat"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+axum = { workspace = true }
+futures-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+silian-channel-api = { path = "../../channel-api" }
+silian-protocol = { path = "../../protocol" }
+tokio = { workspace = true, features = ["net", "rt", "sync", "time"] }
+
+[lints]
+workspace = true

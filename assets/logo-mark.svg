@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <title>Silian — Cool Pewter Silver &amp; Twilight Indigo (Mark)</title>
+  <defs>
+    <linearGradient id="silian-m-carbon" x1="142" y1="86" x2="352" y2="304" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9FA8BA"/>
+      <stop offset="50%" stop-color="#757F92"/>
+      <stop offset="100%" stop-color="#566073"/>
+    </linearGradient>
+    <linearGradient id="silian-m-silicon" x1="160" y1="426" x2="370" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#434EC0"/>
+      <stop offset="52%" stop-color="#606EE2"/>
+      <stop offset="100%" stop-color="#8693F8"/>
+    </linearGradient>
+    <mask id="silian-m-c-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect x="0" y="0" width="512" height="512" fill="#FFFFFF"/>
+      <path d="M 256 208 L 370 273.82" stroke="#000000" stroke-width="74" stroke-linecap="butt"/>
+    </mask>
+    <mask id="silian-m-si-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect x="0" y="0" width="512" height="512" fill="#FFFFFF"/>
+      <path d="M 142 238.18 L 256 304" stroke="#000000" stroke-width="74" stroke-linecap="butt"/>
+    </mask>
+  </defs>
+  <g>
+    <!-- Carbon C: 60-degree graphene hexagon half-ring passing over on left, under on right -->
+    <path d="M 351 141.21 L 256 86.36 L 142 152.18 L 142 238.18 L 256 304 L 339.14 256"
+          stroke="url(#silian-m-carbon)" stroke-width="46" stroke-linecap="butt" stroke-linejoin="miter"
+          mask="url(#silian-m-c-mask)"/>
+    <!-- Silicon Crystal Counter-Arc: 60-degree wafer trace passing under on left, over on right -->
+    <path d="M 172.86 256 L 256 208 L 370 273.82 L 370 359.82 L 256 425.64 L 161 370.79"
+          stroke="url(#silian-m-silicon)" stroke-width="46" stroke-linecap="butt" stroke-linejoin="miter"
+          mask="url(#silian-m-si-mask)"/>
+  </g>
+</svg>

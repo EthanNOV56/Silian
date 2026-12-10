@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silian 对话</title>
+<style>
+:root{font-family:Inter,system-ui,sans-serif;color:#203732;background:#f6f8f4}body{max-width:44rem;margin:4vh auto;padding:1rem}header,form{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}h1{margin-right:auto;font-weight:550}select,button,textarea{font:inherit;border:1px solid #a7b9b1;border-radius:.4rem;padding:.55rem;background:white}button{background:#235548;color:white;cursor:pointer}ol{padding:0;min-height:40vh;max-height:64vh;overflow:auto}li{list-style:none;padding:.8rem 0;border-bottom:1px solid #d4ddd6;white-space:pre-wrap}textarea{flex:1;min-width:12rem}output{display:block;margin-top:.6rem}
+</style>
+<header><h1>Silian</h1><label>身份 <select id="identity"><option value="a">甲</option><option value="b">乙</option></select></label><label>会话 <select id="room"></select></label></header>
+<ol id="history" aria-live="polite"></ol><form><textarea required aria-label="消息" placeholder="写消息"></textarea><button>发送</button></form><output role="status"></output>
+<script type="module">
+const $=s=>document.querySelector(s), identity=$('#identity'),room=$('#room'),log=$('ol'),status=$('output'),input=$('textarea'),button=$('button');
+const saved=()=>JSON.parse(sessionStorage.getItem('silian')||'{}');
+const save=s=>sessionStorage.setItem('silian',JSON.stringify(s));
+let stream,epoch=0,session=saved();
+async function api(path,options={},token=session.token){
+ const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||'')}});
+ if(!response.ok)throw Error('HTTP '+response.status);return response;
+}
+async function subscribe(){
+ stream?.abort();const control=new AbortController();stream=control;
+ const target=room.value,token=session.token;session.room=target;save(session);log.replaceChildren();
+ let after=0;
+ while(!control.signal.aborted){
+ try{
+ const res=await api('/api/conversations/'+encodeURIComponent(target)+'/events?after='+after,{signal:control.signal},token);
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';
+ while(true){const {done,value}=await reader.read();if(done)break;buffer+=value;
+ const lines=buffer.split('\n');buffer=lines.pop();
+ for(const line of lines){const e=JSON.parse(line);if(control.signal.aborted)return;
+ const li=document.createElement('li');li.textContent=(e.type==='assistant_message'?'Silian':e.actor_id==='a'?'甲':'乙')+'　'+e.text;log.append(li);after=e.seq;log.scrollTop=log.scrollHeight;}
+ }
+ }catch(e){if(control.signal.aborted)return;if(['HTTP 401','HTTP 404'].includes(e.message)){log.replaceChildren();status.value=e.message;return;}}
+ await new Promise(resolve=>setTimeout(resolve,350));
+ }
+}
+async function init(change){
+ const current=++epoch;stream?.abort();log.replaceChildren();room.replaceChildren();button.disabled=true;
+ if(change){session={identity:identity.value};save(session);input.value='';}
+ identity.value=session.identity||'a';
+ try{
+ if(!session.token){const res=await api('/api/dev/sessions',{method:'POST',body:JSON.stringify({identity:identity.value})});
+ const issued=await res.json();if(current!==epoch)return;session={identity:issued.actor_id,token:issued.token};save(session);}
+ const data=await (await api('/api/conversations')).json();if(current!==epoch)return;
+ for(const c of data.conversations)room.add(new Option(c.kind==='group'?'群聊':'私聊',c.id));
+ room.value=session.pending?.room||session.room||room.options[0].value;
+ input.value=session.pending?.text||'';status.value=session.pending?'等待重投':'';button.disabled=false;subscribe();
+ }catch(e){if(current===epoch)status.value=e.message;}
+}
+identity.onchange=()=>init(true);room.onchange=subscribe;
+$('form').onsubmit=async event=>{
+ event.preventDefault();if(!input.value.trim())return;const current=epoch;
+ let pending=session.pending;
+ if(pending && (pending.room!==room.value||pending.text!==input.value)){status.value='请先重投原消息';room.value=pending.room;input.value=pending.text;subscribe();return;}
+ pending??={room:room.value,text:input.value,key:crypto.randomUUID()};session.pending=pending;save(session);button.disabled=true;status.value='提交中';
+ try{await api('/api/conversations/'+pending.room+'/messages',{method:'POST',body:JSON.stringify({text:pending.text,client_message_id:pending.key}),signal:AbortSignal.timeout(10000)});if(current!==epoch)return;
+ delete session.pending;save(session);input.value='';status.value='服务端已接收';}catch(e){if(current===epoch)status.value=e.message+'，可重投';}finally{if(current===epoch)button.disabled=false;}
+};init(false);
+</script></html>

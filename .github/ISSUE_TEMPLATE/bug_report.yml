@@ -1,0 +1,79 @@
+name: Bug Report
+description: Report a reproducible bug or unexpected behavior in Silian
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug in **Silian**!
+        Please use synthetic data only — **never paste real API keys, tokens, personal account IDs, or private chat transcripts**.
+        For security vulnerabilities, please follow [`SECURITY.md`](../../SECURITY.md) instead of opening a public issue.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Core Kernel / Cognition (silian-kernel, silian-model)
+        - Memory / Privacy / SQLite (silian-memory, silian-policy, silian-store-sqlite)
+        - World & Life Rhythm / Proactive (silian-world)
+        - Channels / WebChat / OneBot v11 (crates/channels/*)
+        - IM Bridge (@silian/im-bridge)
+        - Admin WebUI v2 (crates/admin)
+        - Plugin Runtime / SDK (crates/plugin-api, sdk/python, plugins/builtin)
+        - Docker / Deployment / Scripts
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior versus the expected behavior clearly.
+      placeholder: Expected X when invoking Y, but observed Z...
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Steps
+      description: Provide exact commands, synthetic inputs, and configuration (with all secrets redacted).
+      placeholder: |
+        1. Run `SILIAN_DATA_DIR=/tmp/repro cargo run -- chat`
+        2. Send synthetic message `...`
+        3. Observe error `...`
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Rust / Node / Python / Docker versions, and commit SHA or release tag.
+      placeholder: |
+        - OS: Ubuntu 24.04 (Linux x86_64)
+        - Silian version / commit:
+        - Rust / Node / Python:
+        - Deployment mode: local cargo / Docker Compose
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logs / Error Output
+      description: Paste relevant redacted log lines (no keys, tokens, or private transcripts).
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission Checks
+      options:
+        - label: I have confirmed this is NOT a security vulnerability (otherwise I will use SECURITY.md).
+          required: true
+        - label: I have removed all API keys, tokens, personal paths, real account IDs, and private chat logs.
+          required: true

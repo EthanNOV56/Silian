@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "registry_name": "Silian Official Plugin Registry",
+  "repository": "https://github.com/EthanNOV56/silian",
+  "submission_url": "https://github.com/EthanNOV56/silian/issues/new?template=plugin_submission.yml",
+  "plugins": [
+    {
+      "id": "plugin-draw",
+      "name": "Silian Draw",
+      "official": true,
+      "repo": "https://github.com/EthanNOV56/silian",
+      "path": "plugins/builtin/plugin-draw",
+      "runtime_mode": "native",
+      "transport": "in_process",
+      "language": "Rust",
+      "category": "creative-media",
+      "license": "AGPL-3.0",
+      "description_en": "Built-in scene expansion and multi-backend image generation / reference-image editing routed through ProviderHub (plugin.image_gen and draw.scene_expand).",
+      "description_zh": "内置场景扩写与多后端图像生成/参考图编辑插件，复用 ProviderHub（plugin.image_gen 与 draw.scene_expand 槽位）。",
+      "host_caps": [
+        "feature_gate_read",
+        "outbound_media",
+        "llm_complete"
+      ]
+    },
+    {
+      "id": "plugin-meme",
+      "name": "Silian Meme",
+      "official": true,
+      "repo": "https://github.com/EthanNOV56/silian",
+      "path": "plugins/builtin/plugin-meme",
+      "runtime_mode": "native",
+      "transport": "in_process",
+      "language": "Rust",
+      "category": "social-media",
+      "license": "AGPL-3.0",
+      "description_en": "Built-in lightweight sticker and meme lookup with validated, bounded outbound media delivery.",
+      "description_zh": "内置轻量表情包检索与受安全校验的富媒体出站插件。",
+      "host_caps": [
+        "feature_gate_read",
+        "outbound_media"
+      ]
+    },
+    {
+      "id": "plugin-media-life",
+      "name": "Silian Media Life",
+      "official": true,
+      "repo": "https://github.com/EthanNOV56/silian",
+      "path": "plugins/builtin/plugin-media-life",
+      "runtime_mode": "native",
+      "transport": "in_process",
+      "language": "Rust",
+      "category": "multimodal-life",
+      "license": "AGPL-3.0",
+      "description_en": "Built-in audio and video multimodal understanding routed through host ProviderHub slots (media.omni, media.audio, media.video, media.annotate).",
+      "description_zh": "内置音视频多模态理解与生活记录辅助插件，统一复用宿主 ProviderHub 槽位（media.omni / audio / video / annotate）。",
+      "host_caps": [
+        "feature_gate_read",
+        "media_read",
+        "llm_complete"
+      ]
+    },
+    {
+      "id": "silian-plugin-minecraft",
+      "name": "Silian Minecraft Embodied Agent",
+      "official": true,
+      "repo": "https://github.com/EthanNOV56/silian-plugin-minecraft",
+      "path": null,
+      "runtime_mode": "sidecar",
+      "transport": "managed_uds",
+      "language": "Rust + Java 21 (NeoForge)",
+      "category": "embodied-world",
+      "license": "AGPL-3.0",
+      "description_en": "Embodied Minecraft companion agent combining a Rust L1 Extended MCP Sidecar with a Java 21 NeoForge L2 WebSocket Mod, sharing Silian's unified life history, external activity locks, and domain knowledge base.",
+      "description_zh": "具身 Minecraft 陪伴智能体：Rust L1 扩展 MCP Sidecar + Java 21 NeoForge L2 WebSocket Mod，共享统一生命史、外部活动锁与领域知识库。",
+      "host_caps": [
+        "presence_read",
+        "external_lock",
+        "feature_gate_read",
+        "inbound_chat",
+        "knowledge_read",
+        "knowledge_write"
+      ]
+    },
+    {
+      "id": "silian-plugin-divination",
+      "name": "Silian Divination (LiuYao & BaZi)",
+      "official": true,
+      "repo": "https://github.com/EthanNOV56/silian-plugin-divination",
+      "path": null,
+      "runtime_mode": "sidecar",
+      "transport": "managed_stdio",
+      "language": "Python (stdlib only)",
+      "category": "lifestyle-utility",
+      "license": "AGPL-3.0",
+      "description_en": "Zero-dependency pure-stdlib Python Extended MCP Sidecar providing deterministic LiuYao and BaZi calculation with persona-aware interpretation via divination.interpret.",
+      "description_zh": "零第三方依赖纯标准库 Python 扩展 MCP Sidecar，提供确定性六爻与八字排盘引擎及人格感知的 divination.interpret 槽位解读。",
+      "host_caps": [
+        "feature_gate_read",
+        "llm_complete"
+      ]
+    },
+    {
+      "id": "hello-sidecar",
+      "name": "Hello Sidecar Reference Template",
+      "official": true,
+      "repo": "https://github.com/EthanNOV56/silian",
+      "path": "plugins/examples/hello-sidecar",
+      "runtime_mode": "sidecar",
+      "transport": "managed_stdio",
+      "language": "Python (stdlib only)",
+      "category": "template",
+      "license": "AGPL-3.0",
+      "description_en": "Reference zero-dependency Python Extended MCP Sidecar demonstrating MCP tools, zero-LLM slash commands, L4 context hooks, env_allowlist guards, and bidirectional host/presence callbacks.",
+      "description_zh": "官方零依赖 Python 扩展 MCP Sidecar 脚手架，演示 MCP 工具、零 LLM 斜杠命令、L4 情境钩子、env_allowlist 隔离与双向 host/presence 回调。",
+      "host_caps": [
+        "presence_read"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+[package]
+name = "silian-channel-onebot"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+base64 = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+silian-channel-api = { path = "../../channel-api" }
+silian-model = { path = "../../model" }
+silian-protocol = { path = "../../protocol" }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "signal", "sync", "time"] }
+toml = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

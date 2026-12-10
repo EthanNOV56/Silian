@@ -1,0 +1,178 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  webui:
+    name: Admin WebUI (Vue 3 + TS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: crates/admin/web/pnpm-lock.yaml
+      - name: Install Admin WebUI dependencies
+        working-directory: crates/admin/web
+        run: pnpm install --frozen-lockfile
+      - name: Verify zero non-null assertions (!)
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          hits = []
+          for p in sorted(glob.glob("crates/admin/web/src/**/*.ts", recursive=True) + glob.glob("crates/admin/web/src/**/*.vue", recursive=True)):
+              with open(p, encoding="utf-8") as f:
+                  text = f.read()
+              blocks = []
+              if p.endswith(".vue"):
+                  for m in re.finditer(r"<script[^>]*>(.*?)</script>", text, re.S):
+                      start_line = text[:m.start(1)].count("\n") + 1
+                      blocks.append((start_line, m.group(1)))
+              else:
+                  blocks.append((1, text))
+              for base_line, block in blocks:
+                  for offset, line in enumerate(block.splitlines()):
+                      code = re.sub(r"//.*$", "", line)
+                      if re.search(r"[\w\)\]]!(?!=)", code):
+                          hits.append(f"{p}:{base_line + offset}: {line.rstrip()}")
+          if hits:
+              print("[FAIL] Non-null assertion (!) is forbidden in crates/admin/web/src:", file=sys.stderr)
+              print("\n".join(hits), file=sys.stderr)
+              sys.exit(1)
+          print("[OK] Zero non-null assertions in crates/admin/web/src")
+          PY
+      - name: Typecheck, test, and build Admin WebUI
+        working-directory: crates/admin/web
+        run: |
+          pnpm run typecheck
+          pnpm run test:unit
+          pnpm run build
+      - name: Upload built Admin WebUI dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-webui-dist
+          path: crates/admin/web/dist
+          retention-days: 1
+
+  rust:
+    name: Rust Workspace (fmt, clippy, TLS, tests)
+    runs-on: ubuntu-latest
+    needs: [webui]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-webui-dist
+          path: crates/admin/web/dist
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy (lib & bins)
+        run: cargo clippy --workspace --lib --bins --locked -- -D warnings
+      - name: Run Clippy (all targets)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Enforce pure-Rust TLS (zero OpenSSL / native-tls)
+        run: |
+          for forbidden in openssl openssl-sys native-tls foreign-types; do
+            if cargo tree --locked -i "${forbidden}" --edges normal >/dev/null 2>&1; then
+              echo "[FAIL] Forbidden crate detected in dependency tree: ${forbidden}" >&2
+              exit 1
+            fi
+          done
+          echo "[OK] Dependency tree verified zero openssl / native-tls"
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+
+  im-bridge:
+    name: IM Bridge Framework (@silian/im-bridge)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: bridges/im-bridge/pnpm-lock.yaml
+      - name: Install IM Bridge dependencies
+        working-directory: bridges/im-bridge
+        run: pnpm install --frozen-lockfile
+      - name: Verify zero non-null assertions (!)
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          hits = []
+          for p in sorted(glob.glob("bridges/im-bridge/src/**/*.ts", recursive=True)):
+              with open(p, encoding="utf-8") as f:
+                  for idx, line in enumerate(f, 1):
+                      code = re.sub(r"//.*$", "", line)
+                      if re.search(r"[\w\)\]]!(?!=)", code):
+                          hits.append(f"{p}:{idx}: {line.rstrip()}")
+          if hits:
+              print("[FAIL] Non-null assertion (!) is forbidden in bridges/im-bridge/src:", file=sys.stderr)
+              print("\n".join(hits), file=sys.stderr)
+              sys.exit(1)
+          print("[OK] Zero non-null assertions in bridges/im-bridge/src")
+          PY
+      - name: Typecheck, build, and test IM Bridge
+        working-directory: bridges/im-bridge
+        run: |
+          pnpm run typecheck
+          pnpm run build
+          pnpm run test:unit
+
+  python:
+    name: Python SDK & Example Sidecar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python SDK, example sidecar, and E2E harnesses (-O)
+        run: |
+          python3 -O -m py_compile sdk/python/silian_mcp/*.py plugins/examples/hello-sidecar/server.py
+          python3 -m py_compile tests/*.py
+      - name: Verify zero runtime assert in production Python files
+        run: |
+          if grep -rnE '^[[:space:]]*assert[[:space:]]' sdk/python/silian_mcp/*.py plugins/examples/hello-sidecar/server.py; then
+            echo "[FAIL] Runtime assert is forbidden in production Python SDK/sidecars" >&2
+            exit 1
+          fi
+          echo "[OK] Zero runtime assert in production Python SDK/sidecars"
+      - name: Run Python sidecar unit tests
+        run: |
+          if ls plugins/tests/test_*.py >/dev/null 2>&1; then
+            PYTHONPATH="sdk/python:${PYTHONPATH:-}" python3 -m unittest discover -s plugins/tests -p 'test_*.py' -v
+          fi
+
+  neutrality:
+    name: Neutrality & Leak Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run repository neutrality and leak gate
+        run: ./scripts/check-neutrality.sh

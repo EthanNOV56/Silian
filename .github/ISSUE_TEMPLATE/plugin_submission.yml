@@ -1,0 +1,116 @@
+name: Plugin Submission
+description: Submit a community Extended MCP Sidecar or channel/plugin package for the official Silian Plugin Registry
+title: "[Plugin]: "
+labels: ["plugin-registry"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for building for the **Silian Plugin Ecosystem**!
+        Approved plugins are listed in [`docs/registry/plugins.json`](../../docs/registry/plugins.json) and surfaced in community documentation.
+        Please ensure your plugin follows Silian's zero-trust Extended MCP boundaries (explicit `env_allowlist`, minimal `allowed_host_caps`, zero leaked secrets, and clean open-source licensing).
+
+  - type: input
+    id: plugin_id
+    attributes:
+      label: Plugin ID
+      description: Must match `^[a-z][a-z0-9_-]{1,47}$` (e.g. `silian-plugin-weather`).
+      placeholder: my-awesome-sidecar
+    validations:
+      required: true
+
+  - type: input
+    id: display_name
+    attributes:
+      label: Display Name
+      placeholder: My Awesome Sidecar
+    validations:
+      required: true
+
+  - type: input
+    id: repo_url
+    attributes:
+      label: Public Repository URL
+      description: Must be a public Git repository with an OSI-approved license.
+      placeholder: https://github.com/owner/silian-plugin-example
+    validations:
+      required: true
+
+  - type: dropdown
+    id: runtime_mode
+    attributes:
+      label: Runtime & Transport Mode
+      options:
+        - sidecar (managed_stdio)
+        - sidecar (managed_uds)
+        - sidecar (external_uds)
+        - sidecar (external_http loopback)
+        - native (Rust crate implementing NativePlugin)
+    validations:
+      required: true
+
+  - type: input
+    id: language
+    attributes:
+      label: Primary Language / Stack
+      placeholder: Python (stdlib only) / Rust / TypeScript / Rust + Java
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - embodied-world
+        - creative-media
+        - multimodal-life
+        - productivity-tools
+        - lifestyle-utility
+        - social-media
+        - integration
+        - template
+    validations:
+      required: true
+
+  - type: input
+    id: license
+    attributes:
+      label: License (SPDX Identifier)
+      placeholder: AGPL-3.0 / Apache-2.0 / MIT
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Short Description (English & Optional Chinese)
+      description: 1–2 concise sentences explaining what the plugin enables for a Silian inhabitant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: host_caps
+    attributes:
+      label: Required `allowed_host_caps` & `env_allowlist`
+      description: List every `PluginHostCapability` and environment variable required by your plugin, with brief justification.
+      placeholder: |
+        - allowed_host_caps: ["presence_read", "llm_complete"]
+        - env_allowlist: ["MY_PLUGIN_API_KEY"]
+        - allowed_kb_namespaces: []
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: security_checklist
+    attributes:
+      label: Registry Security & Quality Checklist
+      options:
+        - label: Repository includes a clear README with sample `[[plugins.entries]]` configuration and setup steps.
+          required: true
+        - label: Plugin is 100% persona-neutral and contains zero hardcoded personal credentials, paths, or private data.
+          required: true
+        - label: Plugin does not contain unofficial third-party client hooks, credential extractors, or unauthorized automation.
+          required: true
+        - label: Plugin requests only the minimal `allowed_host_caps` and `env_allowlist` needed to function.
+          required: true
