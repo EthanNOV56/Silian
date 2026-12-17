@@ -2671,6 +2671,13 @@ impl AdminPort for Runtime {
         self.store.admin_social_observations(person_id, limit)
     }
 
+    fn social_observations_filtered(
+        &self,
+        filter: &SocialObservationsFilter,
+    ) -> Result<serde_json::Value, Error> {
+        self.store.admin_social_observations_filtered(filter)
+    }
+
     fn retract_social_observation(&self, id: &str) -> Result<serde_json::Value, Error> {
         let now = business_now(&self.store)?;
         tracing::info!(

@@ -2506,8 +2506,51 @@ impl Store {
         person_id: Option<&str>,
         limit: usize,
     ) -> Result<Value, Error> {
+        self.admin_social_observations_filtered(&SocialObservationsFilter {
+            person_id: person_id.map(str::to_owned),
+            kind: None,
+            retracted: None,
+            limit,
+            offset: 0,
+        })
+    }
+
+    pub fn admin_social_observations_filtered(
+        &self,
+        filter: &SocialObservationsFilter,
+    ) -> Result<Value, Error> {
         let c = self.db.lock().map_err(|_| Error::Unavailable)?;
-        let lim = i64::try_from(limit.clamp(1, 500)).unwrap_or(100);
+        let person_id = filter
+            .person_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let kind = filter
+            .kind
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let retracted_flag: Option<i64> = filter.retracted.map(i64::from);
+        let eff_limit = if filter.limit == 0 {
+            100
+        } else {
+            filter.limit.clamp(1, 500)
+        };
+        let lim = i64::try_from(eff_limit).unwrap_or(100);
+        let off = i64::try_from(filter.offset).unwrap_or(0).max(0);
+
+        let total: i64 = db(c.query_row(
+            "select count(*)
+             from social_observations
+             where (?1 is null
+                    or person_id=?1
+                    or person_id in (select 'person:'||actor from memory_bindings where person=?1))
+               and (?2 is null or kind=?2)
+               and (?3 is null or retracted=?3)",
+            params![person_id, kind, retracted_flag],
+            |r| r.get(0),
+        ))?;
+
         let mut stmt = db(c.prepare(
             "select id, person_id, audience, group_scope, kind, valence, intensity, judgment,
                     asserted_by, review_state, support_ref, retracted, occurred_at
@@ -2515,10 +2558,12 @@ impl Store {
              where (?1 is null
                     or person_id=?1
                     or person_id in (select 'person:'||actor from memory_bindings where person=?1))
-             order by occurred_at desc, rowid desc limit ?2",
+               and (?2 is null or kind=?2)
+               and (?3 is null or retracted=?3)
+             order by occurred_at desc, rowid desc limit ?4 offset ?5",
         ))?;
         let items: Vec<Value> = db(db(stmt.query_map(
-            params![person_id.filter(|s| !s.is_empty()), lim],
+            params![person_id, kind, retracted_flag, lim, off],
             |r| {
                 Ok(json!({
                     "id": r.get::<_, String>(0)?,
@@ -2538,7 +2583,15 @@ impl Store {
             },
         ))?
         .collect())?;
-        Ok(json!({ "observations": items }))
+        let loaded = i64::try_from(items.len()).unwrap_or(0);
+        let has_more = off.saturating_add(loaded) < total;
+        Ok(json!({
+            "observations": items,
+            "total": total,
+            "limit": lim,
+            "offset": off,
+            "has_more": has_more,
+        }))
     }
 
     pub fn admin_retract_social_observation(&self, id: &str, now: i64) -> Result<Value, Error> {

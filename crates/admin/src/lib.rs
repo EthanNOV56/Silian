@@ -867,7 +867,10 @@ async fn put_social_baseline(
 #[derive(Deserialize, Default)]
 struct ObsQuery {
     person_id: Option<String>,
+    kind: Option<String>,
+    retracted: Option<String>,
     limit: Option<usize>,
+    offset: Option<usize>,
 }
 
 async fn get_social_observations(
@@ -875,8 +878,24 @@ async fn get_social_observations(
     Query(q): Query<ObsQuery>,
 ) -> Response {
     let port = state.port.clone();
-    let lim = q.limit.unwrap_or(100);
-    run_blocking(move || port.social_observations(q.person_id.as_deref(), lim)).await
+    let retracted = match q
+        .retracted
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("active" | "false" | "0") => Some(false),
+        Some("retracted" | "true" | "1") => Some(true),
+        _ => None,
+    };
+    let filter = SocialObservationsFilter {
+        person_id: q.person_id,
+        kind: q.kind,
+        retracted,
+        limit: q.limit.unwrap_or(100),
+        offset: q.offset.unwrap_or(0),
+    };
+    run_blocking(move || port.social_observations_filtered(&filter)).await
 }
 
 async fn post_retract_observation(

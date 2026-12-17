@@ -346,6 +346,10 @@ async function blockActor(): Promise<void> {
   });
 }
 
+function isSafetyActorActive(x: SafetyActor): boolean {
+  return Boolean(x.blocked || x.active_cooldown || x.strike_count > 0);
+}
+
 async function clearActor(actorId: string): Promise<void> {
   await runBusy(`clear:${actorId}`, async () => {
     await apiFetch(`/api/admin/safety/actors/${encodeURIComponent(actorId)}/clear`, { method: 'POST' });
@@ -601,7 +605,10 @@ onMounted(() => {
       <EmptyState v-else text="暂无群聊白名单记录。" />
     </AppCard>
 
-    <AppCard title="安全防线：单人冷却 / 黑名单与对抗拦截记录" subtitle="填冷却分钟则施加临时冷却，留空则拉黑">
+    <AppCard
+      title="安全防线：单人冷却 / 黑名单与对抗拦截记录"
+      subtitle="填冷却分钟则施加临时冷却，留空则拉黑；已解除的记录保留供审计追溯"
+    >
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end mb-3">
         <AppField label="用户 ID 或 actor_id">
           <input v-model="safeForm.actor_id" class="admin-input" placeholder="actor_id" />
@@ -640,12 +647,13 @@ onMounted(() => {
               <td>{{ x.last_reason || '-' }}</td>
               <td>
                 <AppButton
-                  variant="success"
+                  :variant="isSafetyActorActive(x) ? 'success' : 'secondary'"
                   size="sm"
+                  :disabled="!isSafetyActorActive(x)"
                   :loading="busyKey === `clear:${x.actor_id}`"
                   @click="clearActor(x.actor_id)"
                 >
-                  解除
+                  {{ isSafetyActorActive(x) ? '解除' : '已解除' }}
                 </AppButton>
               </td>
             </tr>

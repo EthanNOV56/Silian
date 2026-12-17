@@ -1189,6 +1189,7 @@ pub fn validate_reflect(
     };
 
     let mut social_grades = Vec::with_capacity(output.social_grades.len());
+    let mut severe_abuse_speakers: HashSet<&str> = HashSet::new();
     for sg in &output.social_grades {
         let is_adversarial = input
             .speakers
@@ -1199,6 +1200,9 @@ pub fn validate_reflect(
             // Hard deterministic block: adversarial speakers cannot be rewarded or repaired in-turn.
             continue;
         }
+        if sg.grade == SocialGrade::SevereAbuse {
+            severe_abuse_speakers.insert(sg.speaker_id.as_str());
+        }
         social_grades.push(sg.clone());
     }
 
@@ -1207,11 +1211,12 @@ pub fn validate_reflect(
         for fu in &output.followups {
             let cites_adversarial = fu.evidence_ids.iter().any(|eid| {
                 ev_map.get(eid.as_str()).is_some_and(|ev| {
-                    input
-                        .speakers
-                        .iter()
-                        .find(|s| s.speaker_id == ev.speaker_id)
-                        .is_some_and(|s| !s.adversarial_flags.is_empty())
+                    severe_abuse_speakers.contains(ev.speaker_id.as_str())
+                        || input
+                            .speakers
+                            .iter()
+                            .find(|s| s.speaker_id == ev.speaker_id)
+                            .is_some_and(|s| !s.adversarial_flags.is_empty())
                 })
             });
             if cites_adversarial {

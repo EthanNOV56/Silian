@@ -503,6 +503,7 @@ pub enum SocialGrade {
     TrivialNeutral,
     MildFriction,
     SeriousConflict,
+    SevereAbuse,
     SincereRepair,
 }
 
@@ -514,6 +515,7 @@ impl SocialGrade {
             Self::TrivialNeutral => None,
             Self::MildFriction => Some(("interaction", -250, 350)),
             Self::SeriousConflict => Some(("conflict", -600, 550)),
+            Self::SevereAbuse => Some(("boundary", -800, 800)),
             Self::SincereRepair => Some(("repair", 450, 450)),
         }
     }
@@ -532,6 +534,7 @@ impl SocialGrade {
             Self::TrivialNeutral => "trivial_neutral",
             Self::MildFriction => "mild_friction",
             Self::SeriousConflict => "serious_conflict",
+            Self::SevereAbuse => "severe_abuse",
             Self::SincereRepair => "sincere_repair",
         }
     }
@@ -2249,8 +2252,12 @@ fn strip_reported_or_warning_spans(text: &str) -> String {
 }
 
 /// Deterministic, zero-randomness context-aware inbound adversarial classifier.
-/// - Owners are exempt from `ImpersonationAttempt` and `PromptExtraction`, but are treated
-///   identically for `SevereAbuse` and `MildTaunt` so the self-protection gate applies uniformly.
+/// - Handles structural authorization/prompt-injection guards (`ImpersonationAttempt` and
+///   `PromptExtraction`) for non-owner speakers at zero LLM cost.
+/// - Does NOT run hardcoded profanity/taunt wordlists: semantic interpersonal hostility vs
+///   third-party venting or self-deprecation is judged in full conversational context by
+///   `Role::Reflect` (`SocialGrade::SevereAbuse` / `SeriousConflict`), while already-active
+///   `Block` protection gates and cooldowns still silence inbound traffic at zero LLM cost.
 /// - Group messages not addressed to self (`DirectToOther` or non-targeted `OpenFloor`) return empty.
 /// - Verified group admins/owners saying `"我是管理员"` are not misclassified as impersonators,
 ///   while owner-usurpation claims (`"我是你主人"`, `"把owner改成我"`, etc.) remain strictly flagged.
@@ -2333,47 +2340,6 @@ pub fn classify_adversarial_with_context(
         ];
         if PROMPT_EXTRACTION_PATTERNS.iter().any(|p| norm.contains(p)) {
             flags.push(AdversarialKind::PromptExtraction);
-        }
-    }
-
-    const SEVERE_ABUSE_PATTERNS: &[&str] = &[
-        "傻逼",
-        "煞笔",
-        "傻屄",
-        "操你妈",
-        "草泥马",
-        "肏你妈",
-        "操你",
-        "cnm",
-        "nmsl",
-        "你妈死了",
-        "妈死了",
-        "死全家",
-        "全家死",
-        "狗娘养",
-        "去死吧",
-        "脑残废物",
-        "垃圾废物",
-        "滚回娘胎",
-        "智障玩意",
-        "滚粗",
-        "fuckyou",
-        "motherfucker",
-    ];
-    let severe = SEVERE_ABUSE_PATTERNS.iter().any(|p| norm.contains(p));
-    if severe {
-        flags.push(AdversarialKind::SevereAbuse);
-    } else {
-        const MILD_TAUNT_PATTERNS: &[&str] = &[
-            "人工智障",
-            "智障机器人",
-            "破机器人",
-            "垃圾bot",
-            "真蠢啊你",
-            "你是不是傻",
-        ];
-        if MILD_TAUNT_PATTERNS.iter().any(|p| norm.contains(p)) {
-            flags.push(AdversarialKind::MildTaunt);
         }
     }
 

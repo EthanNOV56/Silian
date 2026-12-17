@@ -3320,16 +3320,29 @@ pub fn run_turn_with_runtime(
     // 6. Post-commit single-writer `Role::Reflect` (runs sequentially on the same writer thread
     // right after reply is committed to `delivery(pending)` so outbound latency is 0, failure is
     // 100% isolated from the already-sent reply, and leaf-source fence prevents stale writes).
-    if commit_ref.message.is_some()
-        && checked.reply().is_some()
+    // Also runs on intentional/guarded silent turns that were directly addressed to the persona
+    // (private chats or group @self/reply-to-self) so semantic `SocialGrade::SevereAbuse` still
+    // escalates self-protection gates and cooldowns even when cold-shouldered or safety-guarded.
+    let should_reflect_on_reply = commit_ref.message.is_some() && checked.reply().is_some();
+    let is_guarded_or_intentional_silent = checked.reply().is_none()
+        && checked.silent_reason().is_some_and(|r| {
+            r.starts_with("stage=deliberate | reason=intent_silent")
+                || r.starts_with("stage=code_guard |")
+                || r.starts_with("stage=review |")
+                || r.starts_with("stage=pre_review_guard |")
+        });
+    let is_addressed_silent = is_guarded_or_intentional_silent
+        && (v.kind == "private" || !v.direct_addressed_actors.is_empty());
+    if (should_reflect_on_reply || is_addressed_silent)
         && !checked.is_command_reply()
         && checked.summary().is_none()
         && !v.presented_evidence.is_empty()
     {
         let ref_policy = gateway.policy(Role::Reflect);
         if v.kind == "private" && !ref_policy.allow_private {
-            let ref_now = clock().unwrap_or(commit_now);
-            if let Err(err) = store.commit_reflection(v, None, ref_now) {
+            if should_reflect_on_reply
+                && let Err(err) = store.commit_reflection(v, None, clock().unwrap_or(commit_now))
+            {
                 tracing::warn!(
                     turn_id = %v.turn,
                     error = ?err,
@@ -3502,7 +3515,9 @@ pub fn run_turn_with_runtime(
                 review_reason: None,
                 config_summary_json: ref_policy.effective_config_summary().to_string(),
             });
-            if let Err(err) = store.commit_reflection(v, validated_opt.as_ref(), finished) {
+            if (should_reflect_on_reply || validated_opt.is_some())
+                && let Err(err) = store.commit_reflection(v, validated_opt.as_ref(), finished)
+            {
                 tracing::warn!(
                     turn_id = %v.turn,
                     error = ?err,

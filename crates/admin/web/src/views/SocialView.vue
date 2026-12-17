@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RefreshCw } from 'lucide-vue-next';
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppCard from '@/components/ui/AppCard.vue';
 import AppField from '@/components/ui/AppField.vue';
@@ -59,6 +59,9 @@ interface ObservationRow {
   group_scope: string;
   kind: string;
   valence: number;
+  judgment?: string;
+  asserted_by?: string;
+  occurred_at?: number;
   retracted: boolean;
 }
 
@@ -104,6 +107,73 @@ const bindForm = reactive({ actor: '', person: '' });
 const baseForm = reactive({ person_id: '', familiarity: 2000, trust: 4000, warmth: 4000, tension: 0 });
 const gateForm = reactive({ person_id: '', level: 'none', reason: '' });
 const discFilter = reactive({ person_id: '', disclosure_level: '' });
+const obsFilter = reactive({ person_id: '', kind: '', retracted: '', limit: 100 });
+const obsOffset = ref(0);
+const obsTotal = ref(0);
+const obsHasMore = ref(false);
+const obsLoading = ref(false);
+
+const obsRangeStart = computed(() => (observations.value.length > 0 ? obsOffset.value + 1 : 0));
+const obsRangeEnd = computed(() => obsOffset.value + observations.value.length);
+
+function isGateActive(g: ProtectionGateRow): boolean {
+  const stored = g.stored_gate_level ?? g.gate_level;
+  return g.gate_level !== 'none' || stored !== 'none' || (g.strike_points ?? 0) > 0;
+}
+
+function isGateLevelDirty(g: ProtectionGateRow): boolean {
+  const selected = gateRowLevel[g.person_id] ?? g.gate_level;
+  const stored = g.stored_gate_level ?? g.gate_level;
+  return selected !== g.gate_level || selected !== stored;
+}
+
+async function loadObservations(resetOffset = false): Promise<void> {
+  if (resetOffset) {
+    obsOffset.value = 0;
+  }
+  obsLoading.value = true;
+  try {
+    const params = new URLSearchParams();
+    const pid = obsFilter.person_id.trim();
+    if (pid) params.set('person_id', pid);
+    if (obsFilter.kind) params.set('kind', obsFilter.kind);
+    if (obsFilter.retracted) params.set('retracted', obsFilter.retracted);
+    params.set('limit', String(obsFilter.limit));
+    params.set('offset', String(obsOffset.value));
+    const res = await apiFetch<{
+      observations?: ObservationRow[];
+      total?: number;
+      has_more?: boolean;
+      offset?: number;
+    }>(`/api/admin/social/observations?${params.toString()}`);
+    const list = res.observations ?? [];
+    observations.value = list;
+    obsTotal.value = typeof res.total === 'number' ? res.total : list.length;
+    obsHasMore.value =
+      typeof res.has_more === 'boolean' ? res.has_more : obsOffset.value + list.length < obsTotal.value;
+    if (typeof res.offset === 'number') {
+      obsOffset.value = res.offset;
+    }
+  } catch (err) {
+    if (errorMessage(err) !== 'unauthorized') {
+      toastError(`加载社交观察记录失败：${errorMessage(err)}`);
+    }
+  } finally {
+    obsLoading.value = false;
+  }
+}
+
+async function prevObservationsPage(): Promise<void> {
+  if (obsOffset.value <= 0 || obsLoading.value) return;
+  obsOffset.value = Math.max(0, obsOffset.value - obsFilter.limit);
+  await loadObservations(false);
+}
+
+async function nextObservationsPage(): Promise<void> {
+  if (!obsHasMore.value || obsLoading.value) return;
+  obsOffset.value += obsFilter.limit;
+  await loadObservations(false);
+}
 
 async function loadDisclosures(): Promise<void> {
   const p = encodeURIComponent(discFilter.person_id.trim());
@@ -125,7 +195,7 @@ async function loadProtectionGates(): Promise<void> {
 async function loadSocial(): Promise<void> {
   loading.value = true;
   try {
-    const [cfgRes, bRes, stRes, obRes] = await Promise.all([
+    const [cfgRes, bRes, stRes] = await Promise.all([
       apiFetch<{
         config?: {
           group_to_private_enabled?: boolean;
@@ -141,7 +211,6 @@ async function loadSocial(): Promise<void> {
       }>('/api/admin/social/config'),
       apiFetch<{ bindings?: BindingRow[] }>('/api/admin/social/bindings'),
       apiFetch<{ states?: SocialStateRow[] }>('/api/admin/social/states'),
-      apiFetch<{ observations?: ObservationRow[] }>('/api/admin/social/observations?limit=50'),
     ]);
 
     const c = cfgRes.config;
@@ -164,8 +233,7 @@ async function loadSocial(): Promise<void> {
 
     bindings.value = bRes.bindings ?? [];
     states.value = stRes.states ?? [];
-    observations.value = obRes.observations ?? [];
-    await Promise.all([loadProtectionGates(), loadDisclosures()]);
+    await Promise.all([loadProtectionGates(), loadDisclosures(), loadObservations(false)]);
   } catch (err) {
     if (errorMessage(err) !== 'unauthorized') {
       toastError(`加载社交关系失败：${errorMessage(err)}`);
@@ -328,7 +396,11 @@ async function retractObs(id: string): Promise<void> {
   try {
     await apiFetch(`/api/admin/social/observations/${encodeURIComponent(id)}/retract`, { method: 'POST' });
     toastSuccess('已撤回观察并重算全局状态');
-    await loadSocial();
+    const [stRes] = await Promise.all([
+      apiFetch<{ states?: SocialStateRow[] }>('/api/admin/social/states'),
+      loadObservations(false),
+    ]);
+    states.value = stRes.states ?? [];
   } catch (err) {
     toastError(`撤回失败：${errorMessage(err)}`);
   } finally {
@@ -483,7 +555,10 @@ onMounted(() => {
       <EmptyState v-else text="暂无全局社交状态记录。" />
     </AppCard>
 
-    <AppCard title="独立自我保护闸门（Protection Gates）" subtitle="对 Owner 一视同仁，支持手动预设等级或一键解除">
+    <AppCard
+      title="独立自我保护闸门（Protection Gates）"
+      subtitle="对 Owner 一视同仁，支持手动预设等级或一键解除；已解除的记录保留为 none 供审计追溯"
+    >
       <template #actions>
         <AppButton variant="secondary" size="sm" @click="loadProtectionGates">刷新闸门</AppButton>
       </template>
@@ -542,18 +617,20 @@ onMounted(() => {
                   <AppButton
                     variant="secondary"
                     size="sm"
+                    :disabled="!isGateLevelDirty(g)"
                     :loading="busyKey === `gate:${g.person_id}`"
                     @click="updateProtectionGate(g.person_id, gateRowLevel[g.person_id] ?? 'none', 'admin_webui_update')"
                   >
                     保存
                   </AppButton>
                   <AppButton
-                    variant="success"
+                    :variant="isGateActive(g) ? 'success' : 'secondary'"
                     size="sm"
+                    :disabled="!isGateActive(g)"
                     :loading="busyKey === `gate:${g.person_id}`"
                     @click="updateProtectionGate(g.person_id, 'none', 'admin_webui_unblock')"
                   >
-                    一键解除
+                    {{ isGateActive(g) ? '一键解除' : '已解除' }}
                   </AppButton>
                 </div>
               </td>
@@ -619,26 +696,79 @@ onMounted(() => {
       <EmptyState v-else text="暂无符合条件的画像披露记录。" />
     </AppCard>
 
-    <AppCard title="社交观察记录" subtitle="含私/群出处，支持一键撤回并重算全局状态">
+    <AppCard title="社交观察记录" subtitle="含私/群出处与判定依据，支持按 Person / 类型 / 状态筛选、分页浏览与一键撤回">
+      <template #actions>
+        <div class="flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+          <span>共 {{ obsTotal }} 条</span>
+          <select
+            v-model.number="obsFilter.limit"
+            class="admin-select !w-auto !py-1 !text-xs"
+            aria-label="每页显示条数"
+            @change="loadObservations(true)"
+          >
+            <option :value="50">50 条/页</option>
+            <option :value="100">100 条/页</option>
+            <option :value="200">200 条/页</option>
+          </select>
+        </div>
+      </template>
+
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end mb-3">
+        <AppField label="按 person_id 筛选">
+          <input
+            v-model="obsFilter.person_id"
+            class="admin-input"
+            placeholder="可留空"
+            @keydown.enter="loadObservations(true)"
+          />
+        </AppField>
+        <AppField label="观察类型">
+          <select v-model="obsFilter.kind" class="admin-select" @change="loadObservations(true)">
+            <option value="">全部类型</option>
+            <option value="boundary">boundary（边界 / 风控）</option>
+            <option value="conflict">conflict（冲突）</option>
+            <option value="interaction">interaction（互动）</option>
+            <option value="repair">repair（修复）</option>
+          </select>
+        </AppField>
+        <AppField label="撤回状态">
+          <select v-model="obsFilter.retracted" class="admin-select" @change="loadObservations(true)">
+            <option value="">全部状态</option>
+            <option value="active">仅生效</option>
+            <option value="retracted">仅已撤回</option>
+          </select>
+        </AppField>
+        <div>
+          <AppButton variant="secondary" block :loading="obsLoading" @click="loadObservations(true)">筛选</AppButton>
+        </div>
+      </div>
+
       <div v-if="observations.length" class="admin-table-wrap">
         <table class="admin-table">
           <thead>
             <tr>
+              <th>时间</th>
               <th>ID</th>
               <th>Person</th>
               <th>出处</th>
-              <th>类型</th>
+              <th>类型 / 判定</th>
               <th>Valence</th>
-              <th>已撤回</th>
+              <th>状态</th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="o in observations" :key="o.id">
+              <td class="whitespace-nowrap text-xs" style="color: var(--text-muted);">{{ formatTs(o.occurred_at) }}</td>
               <td><code class="inline-code">{{ o.id }}</code></td>
               <td>{{ o.person_id }}</td>
               <td>{{ o.audience }} {{ o.group_scope }}</td>
-              <td>{{ o.kind }}</td>
+              <td>
+                <StatusBadge :tone="o.kind === 'boundary' || o.kind === 'conflict' ? 'err' : 'info'">{{ o.kind }}</StatusBadge>
+                <div v-if="o.judgment" class="text-[11px] mt-0.5" style="color: var(--text-muted);">
+                  {{ o.judgment }}
+                </div>
+              </td>
               <td>{{ o.valence }}</td>
               <td><StatusBadge :tone="o.retracted ? 'warn' : 'ok'">{{ o.retracted ? '已撤回' : '生效' }}</StatusBadge></td>
               <td>
@@ -651,12 +781,39 @@ onMounted(() => {
                 >
                   撤回
                 </AppButton>
+                <span v-else class="text-xs" style="color: var(--text-muted);">已撤回</span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <EmptyState v-else text="暂无社交观察记录。" />
+      <EmptyState v-else text="暂无符合条件的社交观察记录。" />
+
+      <div
+        v-if="obsTotal > 0"
+        class="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs"
+        style="color: var(--text-muted);"
+      >
+        <span>当前显示第 {{ obsRangeStart }} - {{ obsRangeEnd }} 条，共 {{ obsTotal }} 条</span>
+        <div class="flex items-center gap-2">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :disabled="obsOffset <= 0 || obsLoading"
+            @click="prevObservationsPage"
+          >
+            上一页
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :disabled="!obsHasMore || obsLoading"
+            @click="nextObservationsPage"
+          >
+            下一页
+          </AppButton>
+        </div>
+      </div>
     </AppCard>
   </div>
 </template>

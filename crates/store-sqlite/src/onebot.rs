@@ -2127,7 +2127,7 @@ impl Store {
                 match &msg.peer {
                     Peer::Private(_) => {
                         let mut priv_blocked_by_gate = false;
-                        if has_meaningful_text {
+                        if !is_owner_db && has_meaningful_text {
                             let adv = silian_world::classify_adversarial_with_context(
                                 &stored_text,
                                 &silian_world::AdversarialContext {
@@ -2137,61 +2137,8 @@ impl Store {
                                     is_group_admin: false,
                                 },
                             );
-                            if adv.has(silian_world::AdversarialKind::SevereAbuse) {
-                                db(tx.execute(
-                                    "insert or ignore into social_observations(id,person_id,audience,group_scope,kind,valence,intensity,judgment,asserted_by,review_state,support_ref,counter_ref,valid_until,superseded_by,retracted,occurred_at)
-                                     values(?1,?2,'private','','boundary',-800,800,'severe_abuse','runtime','auto',?3,null,null,null,0,?4)",
-                                    params![
-                                        format!("obs:abuse:{input}"),
-                                        sender_person_id,
-                                        format!("input:{input}"),
-                                        now
-                                    ],
-                                ))?;
-                                let _ = super::world::recompute_global_social_state(
-                                    tx,
-                                    &sender_person_id,
-                                    now,
-                                )?;
-                                let _ = super::mood_protection::apply_mood_impulse_in_tx(
-                                    tx,
-                                    silian_world::MoodImpulse::BoundaryStrike,
-                                    now,
-                                )?;
-                                let next_gate =
-                                    super::mood_protection::escalate_protection_gate_in_tx(
-                                        tx,
-                                        &sender_person_id,
-                                        2,
-                                        "severe_abuse",
-                                        now,
-                                    )?;
-                                if next_gate.blocks_inbound() {
-                                    priv_blocked_by_gate = true;
-                                    audit_silent_reason = Some("ProtectionGateBlocked".into());
-                                }
-                            } else if adv.has(silian_world::AdversarialKind::MildTaunt) {
-                                let _ = super::mood_protection::apply_mood_impulse_in_tx(
-                                    tx,
-                                    silian_world::MoodImpulse::Conflict,
-                                    now,
-                                )?;
-                                let next_gate =
-                                    super::mood_protection::escalate_protection_gate_in_tx(
-                                        tx,
-                                        &sender_person_id,
-                                        1,
-                                        "mild_taunt",
-                                        now,
-                                    )?;
-                                if next_gate.blocks_inbound() {
-                                    priv_blocked_by_gate = true;
-                                    audit_silent_reason = Some("ProtectionGateBlocked".into());
-                                }
-                            }
-                            if !is_owner_db
-                                && (adv.has(silian_world::AdversarialKind::ImpersonationAttempt)
-                                    || adv.has(silian_world::AdversarialKind::PromptExtraction))
+                            if adv.has(silian_world::AdversarialKind::ImpersonationAttempt)
+                                || adv.has(silian_world::AdversarialKind::PromptExtraction)
                             {
                                 let _ = super::mood_protection::apply_mood_impulse_in_tx(
                                     tx,
@@ -2302,10 +2249,11 @@ impl Store {
                             }
                         }
 
-                        // Inbound context-aware adversarial classification & graduated boundary penalties
-                        // (protection gate escalation treats Owner identically for abuse/taunts!).
+                        // Inbound structural adversarial guard (impersonation / prompt extraction
+                        // for non-owners). Semantic interpersonal abuse vs third-party venting is
+                        // judged in full context by `Role::Reflect` (`SocialGrade::SevereAbuse`).
                         let mut adversarial_silenced = false;
-                        if !rate_limited && has_meaningful_text {
+                        if !rate_limited && !is_owner_db && has_meaningful_text {
                             let aliases = load_persona_aliases_in_tx(tx)?;
                             let addressed_to_self = matches!(
                                 addr,
@@ -2337,90 +2285,6 @@ impl Store {
                                 },
                             );
                             let person_id = sender_person_id.clone();
-                            if adv.has(silian_world::AdversarialKind::SevereAbuse) {
-                                db(tx.execute(
-                                    "insert or ignore into social_observations(id,person_id,audience,group_scope,kind,valence,intensity,judgment,asserted_by,review_state,support_ref,counter_ref,valid_until,superseded_by,retracted,occurred_at)
-                                     values(?1,?2,'group',?3,'boundary',-800,800,'severe_abuse','runtime','auto',?4,null,null,null,0,?5)",
-                                    params![
-                                        format!("obs:abuse:{input}"),
-                                        person_id,
-                                        conv,
-                                        format!("input:{input}"),
-                                        now
-                                    ],
-                                ))?;
-                                let _ = super::world::recompute_global_social_state(
-                                    tx, &person_id, now,
-                                )?;
-                                let _ = super::mood_protection::apply_mood_impulse_in_tx(
-                                    tx,
-                                    silian_world::MoodImpulse::BoundaryStrike,
-                                    now,
-                                )?;
-                                let next_gate =
-                                    super::mood_protection::escalate_protection_gate_in_tx(
-                                        tx,
-                                        &person_id,
-                                        2,
-                                        "severe_abuse",
-                                        now,
-                                    )?;
-                                if next_gate.blocks_inbound() {
-                                    adversarial_silenced = true;
-                                    audit_silent_reason = Some("ProtectionGateBlocked".into());
-                                }
-                                db(tx.execute(
-                                    "insert into channel_anomalies(route_instance,self_id,generation,kind,detail,at_ms)
-                                     values(?1,?2,?3,'severe_abuse',?4,?5)",
-                                    params![
-                                        origin.route.instance,
-                                        origin.route.self_id,
-                                        origin.generation as i64,
-                                        format!("conv={conv} actor={actor}"),
-                                        now
-                                    ],
-                                ))?;
-                                if !is_owner_db {
-                                    let cooldown = super::admin_store::record_abuse_strike_in_tx(
-                                        tx,
-                                        &origin.route.instance,
-                                        &origin.route.self_id,
-                                        &actor,
-                                        "severe_abuse",
-                                        now,
-                                    )?;
-                                    if cooldown.is_some() {
-                                        tracing::warn!(
-                                            event = "severe_abuse_cooldown",
-                                            instance = %origin.route.instance,
-                                            conv = %conv,
-                                            actor = %actor,
-                                            cooldown_until = ?cooldown,
-                                            "actor escalated to automatic cooldown after severe abuse"
-                                        );
-                                        adversarial_silenced = true;
-                                        audit_silent_reason = Some("SilenceAdversarial".into());
-                                    }
-                                }
-                            } else if adv.has(silian_world::AdversarialKind::MildTaunt) {
-                                let _ = super::mood_protection::apply_mood_impulse_in_tx(
-                                    tx,
-                                    silian_world::MoodImpulse::Conflict,
-                                    now,
-                                )?;
-                                let next_gate =
-                                    super::mood_protection::escalate_protection_gate_in_tx(
-                                        tx,
-                                        &person_id,
-                                        1,
-                                        "mild_taunt",
-                                        now,
-                                    )?;
-                                if next_gate.blocks_inbound() {
-                                    adversarial_silenced = true;
-                                    audit_silent_reason = Some("ProtectionGateBlocked".into());
-                                }
-                            }
                             if adv.has(silian_world::AdversarialKind::ImpersonationAttempt)
                                 || adv.has(silian_world::AdversarialKind::PromptExtraction)
                             {

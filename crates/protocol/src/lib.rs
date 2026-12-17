@@ -817,6 +817,20 @@ pub struct SocialBindingUpsert {
     pub person: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SocialObservationsFilter {
+    #[serde(default)]
+    pub person_id: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub retracted: Option<bool>,
+    #[serde(default)]
+    pub limit: usize,
+    #[serde(default)]
+    pub offset: usize,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SocialBaselineUpsert {
     pub person_id: String,
@@ -962,6 +976,12 @@ pub trait AdminPort: Send + Sync + 'static {
         person_id: Option<&str>,
         limit: usize,
     ) -> Result<serde_json::Value, Error>;
+    fn social_observations_filtered(
+        &self,
+        filter: &SocialObservationsFilter,
+    ) -> Result<serde_json::Value, Error> {
+        self.social_observations(filter.person_id.as_deref(), filter.limit)
+    }
     fn retract_social_observation(&self, id: &str) -> Result<serde_json::Value, Error>;
 
     fn world_overview(&self) -> Result<serde_json::Value, Error>;

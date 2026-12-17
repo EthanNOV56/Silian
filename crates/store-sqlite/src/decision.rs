@@ -3718,6 +3718,12 @@ impl DecisionStore for Store {
                         // Capture trusted/tagged Reflect memorize items into Living Self evidence inbox.
                         // Stranger/guarded/adversarial/prompt-injection speakers are strictly rejected,
                         // and group/unattributed proposals NEVER fall back to `v.speakers.first()`.
+                        let severe_abuse_speakers: std::collections::HashSet<&str> = r
+                            .social_grades
+                            .iter()
+                            .filter(|sg| sg.grade == SocialGrade::SevereAbuse)
+                            .map(|sg| sg.speaker_id.as_str())
+                            .collect();
                         for prop in r.memorize.iter().take(3) {
                             if prop.evidence_ids.is_empty() {
                                 continue;
@@ -3734,7 +3740,8 @@ impl DecisionStore for Store {
                             else {
                                 continue;
                             };
-                            let is_adv = !meta.adversarial_flags.is_empty();
+                            let is_adv = !meta.adversarial_flags.is_empty()
+                                || severe_abuse_speakers.contains(meta.speaker_id.as_str());
                             let tier = if meta.is_owner {
                                 "owner"
                             } else {
@@ -3805,6 +3812,18 @@ impl DecisionStore for Store {
                 ""
             };
 
+            let turn_replied: bool = db(tx.query_row(
+                "select exists(
+                     select 1 from events e
+                     left join event_origins eo on eo.message_id=e.message_id
+                     where e.input_id=?1
+                       and e.kind='assistant_message'
+                       and coalesce(eo.origin, 'llm_chat')='llm_chat'
+                 )",
+                [&v.input],
+                |r| r.get(0),
+            ))?;
+
             let reflect_grades = reflection.map(|r| r.social_grades.as_slice()).unwrap_or(&[]);
             if !reflect_grades.is_empty() {
                 for sg in reflect_grades {
@@ -3820,7 +3839,11 @@ impl DecisionStore for Store {
                         continue;
                     };
                     let person_id = super::world::resolve_person_id_in_tx(tx, actor)?;
-                    let obs_id = format!("obs:turn:{}:{}", v.turn, sg.speaker_id);
+                    let obs_id = if sg.grade == SocialGrade::SevereAbuse {
+                        format!("obs:abuse:{}:{}", v.turn, sg.speaker_id)
+                    } else {
+                        format!("obs:turn:{}:{}", v.turn, sg.speaker_id)
+                    };
                     let judgment = format!("reflect:{}", sg.grade.as_str());
                     let inserted = db(tx.execute(
                         "insert or ignore into social_observations(
@@ -3844,6 +3867,7 @@ impl DecisionStore for Store {
                     if inserted > 0 {
                         let _ = super::world::recompute_global_social_state(tx, &person_id, now)?;
                         let impulse = match sg.grade {
+                            SocialGrade::SevereAbuse => Some(MoodImpulse::BoundaryStrike),
                             SocialGrade::SeriousConflict => Some(MoodImpulse::Conflict),
                             SocialGrade::SincereRepair => Some(MoodImpulse::WarmRepair),
                             SocialGrade::WarmPositive | SocialGrade::NormalPositive => {
@@ -3855,9 +3879,64 @@ impl DecisionStore for Store {
                             let _ =
                                 super::mood_protection::apply_mood_impulse_in_tx(tx, imp, now)?;
                         }
+                        if sg.grade == SocialGrade::SevereAbuse {
+                            // Semantic severe abuse confirmed in context by Reflect:
+                            // escalate independent self-protection gate (Owner treated identically),
+                            // log security anomaly, and escalate group non-owner strike cooldown.
+                            let _ = super::mood_protection::escalate_protection_gate_in_tx(
+                                tx,
+                                &person_id,
+                                2,
+                                "severe_abuse",
+                                now,
+                            )?;
+                            let (ck, ri, sid, _, _) =
+                                super::onebot::lookup_conversation_route(tx, &v.audience)?;
+                            db(tx.execute(
+                                "insert into channel_anomalies(route_instance,self_id,generation,kind,detail,at_ms)
+                                 values(?1,?2,0,'severe_abuse',?3,?4)",
+                                params![
+                                    ri,
+                                    sid,
+                                    format!("turn={} conv={} actor={actor}", v.turn, v.audience),
+                                    now
+                                ],
+                            ))?;
+                            let is_owner_speaker = v
+                                .speakers
+                                .iter()
+                                .find(|s| s.speaker_id == sg.speaker_id)
+                                .is_some_and(|s| s.is_owner)
+                                || (ck == "onebot"
+                                    && super::migration::is_owner_actor_for_instance(
+                                        tx,
+                                        actor,
+                                        &format!("onebot:{ri}:{sid}"),
+                                    )?);
+                            if v.kind == "group" && !is_owner_speaker {
+                                let cooldown = super::admin_store::record_abuse_strike_in_tx(
+                                    tx,
+                                    &ri,
+                                    &sid,
+                                    actor,
+                                    "severe_abuse",
+                                    now,
+                                )?;
+                                if cooldown.is_some() {
+                                    tracing::warn!(
+                                        event = "severe_abuse_cooldown",
+                                        instance = %ri,
+                                        conv = %v.audience,
+                                        actor = %actor,
+                                        cooldown_until = ?cooldown,
+                                        "actor escalated to automatic cooldown after reflect-confirmed severe abuse"
+                                    );
+                                }
+                            }
+                        }
                     }
                 }
-            } else {
+            } else if turn_replied {
                 // Fallback when Reflect failed, was skipped, or returned no social_grades:
                 // record default NormalPositive for non-adversarial direct-addressed / primary speaker(s).
                 let fallback_actors: Vec<&String> = if !v.direct_addressed_actors.is_empty() {
