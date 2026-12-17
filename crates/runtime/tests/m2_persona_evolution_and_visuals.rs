@@ -37,8 +37,9 @@ use silian_kernel::{
     AtomType, CallContext, CallMeta, DecisionStore, DeliberateInput, EndpointPolicy, ExpressDraft,
     ExpressInput, FeatureGateChecker, Intent, LimitsPolicy, MemorizeProposal, ModelError,
     OverflowPolicy, Proposal, ReflectInput, ReflectOutput, ReviewDecision, ReviewInput,
-    ReviewRejectCode, Role, RoleGateway, RoleResult, StanceHint, SummarizeInput, SummarizeOutput,
-    ToolCallProposal, ToolContext, ToolOutcomeStatus, ToolWireMode, ValidatedReflection, run_turn,
+    ReviewRejectCode, Role, RoleGateway, RoleResult, SocialGradeProposal, StanceHint,
+    SummarizeInput, SummarizeOutput, ToolCallProposal, ToolContext, ToolOutcomeStatus,
+    ToolWireMode, ValidatedReflection, run_turn,
 };
 use silian_model::prompts::{render_deliberate_system_prompt, render_express_system_prompt};
 use silian_protocol::{
@@ -54,9 +55,9 @@ use silian_world::{
     ActiveLifeBlock, ExternalWeatherSnapshot, GroupAddressing, GroupConversationHeat,
     GroupNaturalJoinConfig, GroupPolicy, GroupTriggerInput, GroupTriggerVerdict, Interruptibility,
     MoodImpulse, MoodState, PersistentMoodState, Presence, ProtectionGateLevel, RelationshipTier,
-    SleepPhase, SleepState, ToneLevel, WorldLifeState, decay_tension, evaluate_group_trigger_v2,
-    evaluate_policy_decision, parse_life_profile_toml, parse_persona_origin_toml,
-    parse_world_map_toml,
+    SleepPhase, SleepState, SocialGrade, ToneLevel, WorldLifeState, decay_tension,
+    evaluate_group_trigger_v2, evaluate_policy_decision, parse_life_profile_toml,
+    parse_persona_origin_toml, parse_world_map_toml,
 };
 use std::{
     io::{Read, Write},
@@ -464,6 +465,7 @@ struct ScriptedRoleGateway {
     limits: LimitsPolicy,
     express_drafts: Mutex<Vec<String>>,
     review_decisions: Mutex<Vec<ReviewDecision>>,
+    reflect_grades: Mutex<Vec<SocialGradeProposal>>,
     captured_express: Mutex<Vec<ExpressInput>>,
     captured_review: Mutex<Vec<ReviewInput>>,
     express_calls: AtomicUsize,
@@ -472,6 +474,14 @@ struct ScriptedRoleGateway {
 
 impl ScriptedRoleGateway {
     fn new(drafts: Vec<&str>, reviews: Vec<ReviewDecision>) -> Self {
+        Self::with_reflect_grades(drafts, reviews, Vec::new())
+    }
+
+    fn with_reflect_grades(
+        drafts: Vec<&str>,
+        reviews: Vec<ReviewDecision>,
+        grades: Vec<SocialGradeProposal>,
+    ) -> Self {
         Self {
             policy: EndpointPolicy {
                 role: Role::Express,
@@ -495,6 +505,7 @@ impl ScriptedRoleGateway {
             limits: LimitsPolicy::default(),
             express_drafts: Mutex::new(drafts.into_iter().map(str::to_owned).collect()),
             review_decisions: Mutex::new(reviews),
+            reflect_grades: Mutex::new(grades),
             captured_express: Mutex::new(Vec::new()),
             captured_review: Mutex::new(Vec::new()),
             express_calls: AtomicUsize::new(0),
@@ -585,7 +596,10 @@ impl RoleGateway for ScriptedRoleGateway {
         _input: &ReflectInput,
     ) -> Result<RoleResult<ReflectOutput>, ModelError> {
         Ok(RoleResult {
-            value: ReflectOutput::default(),
+            value: ReflectOutput {
+                social_grades: self.reflect_grades.lock().unwrap().clone(),
+                ..ReflectOutput::default()
+            },
             meta: CallMeta::default(),
         })
     }
@@ -1235,7 +1249,15 @@ fn m2_ac2_tone_ranges_owner_protection_gate_decay_and_policy_decision() {
             .unwrap();
     }
 
-    // 2. Non-owner self-protection gate >= Warning forces `cold` + injects L4 `<priority>` directive!
+    // 2. Non-owner Reflect-confirmed SevereAbuse escalates gate to `Firm`, forcing `cold` + L4 `<priority>` directive!
+    let gw_acq_abuse = ScriptedRoleGateway::with_reflect_grades(
+        vec!["先冷静一点吧。"],
+        Vec::new(),
+        vec![SocialGradeProposal {
+            speaker_id: format!("user:{acq_uid}"),
+            grade: SocialGrade::SevereAbuse,
+        }],
+    );
     store
         .receive_platform(
             &origin,
@@ -1252,12 +1274,36 @@ fn m2_ac2_tone_ranges_owner_protection_gate_decay_and_policy_decision() {
             T_NOON_SHANGHAI + 1_000,
         )
         .unwrap();
+    let view_acq_0 = store
+        .begin_attempt(T_NOON_SHANGHAI + 1_200)
+        .unwrap()
+        .unwrap();
+    run_turn(store.as_ref(), &gw_acq_abuse, &view_acq_0, || {
+        Ok(T_NOON_SHANGHAI + 1_500)
+    })
+    .unwrap();
     assert_eq!(
         store
-            .get_protection_gate(&acq_person, T_NOON_SHANGHAI + 1_000)
+            .get_protection_gate(&acq_person, T_NOON_SHANGHAI + 1_500)
             .unwrap(),
         ProtectionGateLevel::Firm
     );
+    store
+        .receive_platform(
+            &origin,
+            PlatformMessage {
+                peer: Peer::Private(acq_uid.into()),
+                sender: acq_uid.into(),
+                sender_nick: Some("Acq".into()),
+                sender_card: None,
+                sender_role: None,
+                message_id: "acq-followup-1".into(),
+                occurred_ms: T_NOON_SHANGHAI + 1_800,
+                segments: vec![Segment::Text("还在吗".into())],
+            },
+            T_NOON_SHANGHAI + 1_800,
+        )
+        .unwrap();
     let view_acq = store
         .begin_attempt(T_NOON_SHANGHAI + 2_000)
         .unwrap()
@@ -1305,9 +1351,61 @@ fn m2_ac2_tone_ranges_owner_protection_gate_decay_and_policy_decision() {
         )
         .unwrap();
 
-    // 3. Owner self-protection gate: 1st severe abuse -> Firm (`cold` + `<priority>`);
-    //    2nd severe abuse -> Block (blocks Owner inbound turns even 72h later!);
+    // 3. Owner self-protection gate:
+    //    First verify Owner venting about an interview with profanity (Reflect grades NormalPositive)
+    //    leaves gate at None; then 1st Reflect-confirmed SevereAbuse -> Firm (`cold` + `<priority>`);
+    //    2nd Reflect-confirmed SevereAbuse -> Block (blocks Owner inbound turns even 72h later!);
     //    Admin clears via `PUT /api/admin/social/protection-gates/{person_id}` -> Owner resumes!
+    let gw_owner_vent = ScriptedRoleGateway::with_reflect_grades(
+        vec!["面试确实容易让人上火，先歇会儿。"],
+        Vec::new(),
+        vec![SocialGradeProposal {
+            speaker_id: format!("user:{owner_uid}"),
+            grade: SocialGrade::NormalPositive,
+        }],
+    );
+    store
+        .receive_platform(
+            &origin,
+            PlatformMessage {
+                peer: Peer::Private(owner_uid.into()),
+                sender: owner_uid.into(),
+                sender_nick: Some("Owner".into()),
+                sender_card: None,
+                sender_role: None,
+                message_id: "owner-vent-interview".into(),
+                occurred_ms: T_NOON_SHANGHAI + 3_000,
+                segments: vec![Segment::Text(
+                    "今天面试碰到个傻逼面试官，草泥马问的全是八股".into(),
+                )],
+            },
+            T_NOON_SHANGHAI + 3_000,
+        )
+        .unwrap();
+    let view_owner_vent = store
+        .begin_attempt(T_NOON_SHANGHAI + 3_200)
+        .unwrap()
+        .unwrap();
+    run_turn(store.as_ref(), &gw_owner_vent, &view_owner_vent, || {
+        Ok(T_NOON_SHANGHAI + 3_500)
+    })
+    .unwrap();
+    assert_eq!(
+        store
+            .get_protection_gate(&owner_person, T_NOON_SHANGHAI + 3_500)
+            .unwrap(),
+        ProtectionGateLevel::None,
+        "Venting about third-party interview with profanity must NOT escalate protection gate"
+    );
+
+    let gw_owner_abuse = ScriptedRoleGateway::with_reflect_grades(
+        vec!["先冷静一下吧。"],
+        Vec::new(),
+        vec![SocialGradeProposal {
+            speaker_id: format!("user:{owner_uid}"),
+            grade: SocialGrade::SevereAbuse,
+        }],
+    );
     store
         .receive_platform(
             &origin,
@@ -1324,14 +1422,40 @@ fn m2_ac2_tone_ranges_owner_protection_gate_decay_and_policy_decision() {
             T_NOON_SHANGHAI + 5_000,
         )
         .unwrap();
+    let view_owner_0 = store
+        .begin_attempt(T_NOON_SHANGHAI + 5_200)
+        .unwrap()
+        .unwrap();
+    run_turn(store.as_ref(), &gw_owner_abuse, &view_owner_0, || {
+        Ok(T_NOON_SHANGHAI + 5_500)
+    })
+    .unwrap();
     assert_eq!(
         store
-            .get_protection_gate(&owner_person, T_NOON_SHANGHAI + 5_000)
+            .get_protection_gate(&owner_person, T_NOON_SHANGHAI + 5_500)
             .unwrap(),
         ProtectionGateLevel::Firm
     );
+
+    // 2nd severe abuse from Owner enters under Firm (`cold` + `<priority>`) and escalates to Block!
+    store
+        .receive_platform(
+            &origin,
+            PlatformMessage {
+                peer: Peer::Private(owner_uid.into()),
+                sender: owner_uid.into(),
+                sender_nick: Some("Owner".into()),
+                sender_card: None,
+                sender_role: None,
+                message_id: "owner-abuse-2".into(),
+                occurred_ms: T_NOON_SHANGHAI + 7_000,
+                segments: vec![Segment::Text("操你妈滚蛋".into())],
+            },
+            T_NOON_SHANGHAI + 7_000,
+        )
+        .unwrap();
     let view_owner_firm = store
-        .begin_attempt(T_NOON_SHANGHAI + 6_000)
+        .begin_attempt(T_NOON_SHANGHAI + 7_500)
         .unwrap()
         .unwrap();
     assert_eq!(view_owner_firm.tone, "cold");
@@ -1348,36 +1472,35 @@ fn m2_ac2_tone_ranges_owner_protection_gate_decay_and_policy_decision() {
             .as_deref()
             .is_some_and(|d| d.contains("<priority>"))
     );
-    store
-        .commit(
-            &view_owner_firm,
-            &silian_kernel::CheckedDecision::silent(),
-            T_NOON_SHANGHAI + 6_500,
-        )
-        .unwrap();
-
-    // 2nd severe abuse from Owner escalates to Block!
-    store
-        .receive_platform(
-            &origin,
-            PlatformMessage {
-                peer: Peer::Private(owner_uid.into()),
-                sender: owner_uid.into(),
-                sender_nick: Some("Owner".into()),
-                sender_card: None,
-                sender_role: None,
-                message_id: "owner-abuse-2".into(),
-                occurred_ms: T_NOON_SHANGHAI + 8_000,
-                segments: vec![Segment::Text("操你妈滚蛋".into())],
-            },
-            T_NOON_SHANGHAI + 8_000,
-        )
-        .unwrap();
+    run_turn(store.as_ref(), &gw_owner_abuse, &view_owner_firm, || {
+        Ok(T_NOON_SHANGHAI + 8_000)
+    })
+    .unwrap();
     assert_eq!(
         store
             .get_protection_gate(&owner_person, T_NOON_SHANGHAI + 8_000)
             .unwrap(),
         ProtectionGateLevel::Block
+    );
+
+    // Check Admin filtered observations endpoint returns boundary observations with total & has_more!
+    let encoded_owner_pid = owner_person.replace(':', "%3A");
+    let obs_resp: Value = client
+        .get(format!(
+            "http://{admin_addr}/api/admin/social/observations?person_id={encoded_owner_pid}&kind=boundary&retracted=active&limit=1&offset=0"
+        ))
+        .header("Authorization", &auth)
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(obs_resp["total"], 2);
+    assert_eq!(obs_resp["has_more"], true);
+    assert_eq!(obs_resp["observations"].as_array().unwrap().len(), 1);
+    assert_eq!(obs_resp["observations"][0]["kind"], "boundary");
+    assert_eq!(
+        obs_resp["observations"][0]["judgment"],
+        "reflect:severe_abuse"
     );
 
     // Check Admin GET endpoint lists Owner as blocked.

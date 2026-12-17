@@ -2994,6 +2994,23 @@ mod tests {
         let adv_res = validate_reflect(&mk_input("private", true), &valid_out, &ev_map).unwrap();
         assert!(adv_res.followups.is_empty());
 
+        // 4. Speaker graded `SevereAbuse` by Reflect keeps the grade while dropping followups.
+        let abuse_out = ReflectOutput {
+            social_grades: vec![SocialGradeProposal {
+                speaker_id: "user:1001".into(),
+                grade: SocialGrade::SevereAbuse,
+            }],
+            followups: valid_out.followups.clone(),
+            ..ReflectOutput::default()
+        };
+        let abuse_res = validate_reflect(&mk_input("private", false), &abuse_out, &ev_map).unwrap();
+        assert_eq!(abuse_res.social_grades.len(), 1);
+        assert_eq!(abuse_res.social_grades[0].grade, SocialGrade::SevereAbuse);
+        assert!(
+            abuse_res.followups.is_empty(),
+            "followups citing a Reflect-confirmed severe_abuse speaker must be dropped"
+        );
+
         // 4. Out-of-range target_date (>14 days), invalid hour, invalid evidence_id, >2 items rejected.
         let bad_date = ReflectOutput {
             followups: vec![FollowUpProposal {

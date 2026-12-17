@@ -438,13 +438,13 @@ mod tests {
     use silian_kernel::{
         CallContext, CallMeta, DeliberateInput, EndpointPolicy, ExpressDraft, ExpressInput, Intent,
         LimitsPolicy, ModelError, Proposal, ReflectInput, ReflectOutput, ReviewDecision,
-        ReviewInput, ReviewRejectCode, Role, RoleGateway, RoleResult, StanceHint, SummarizeInput,
-        SummarizeOutput, run_turn,
+        ReviewInput, ReviewRejectCode, Role, RoleGateway, RoleResult, SocialGradeProposal,
+        StanceHint, SummarizeInput, SummarizeOutput, run_turn,
     };
     use silian_world::{
         GroupAddressing, GroupConversationHeat, GroupNaturalJoinConfig, GroupPolicy,
-        GroupTriggerInput, GroupTriggerVerdict, MoodState, RelationshipTier, ToneLevel,
-        evaluate_group_trigger_v2, evaluate_policy_decision,
+        GroupTriggerInput, GroupTriggerVerdict, MoodState, RelationshipTier, SocialGrade,
+        ToneLevel, evaluate_group_trigger_v2, evaluate_policy_decision,
     };
     use std::sync::Mutex as StdMutex;
 
@@ -626,8 +626,66 @@ default_tone = "calm"
         store.on_connection_ready(&origin, T0).unwrap();
         let owner_actor = route.actor_id(owner_uid).0;
         let owner_person = format!("person:{owner_actor}");
+        let owner_speaker_id = format!("user:{owner_uid}");
 
-        // 1st severe abuse from Owner (+2 -> Firm): NOT blocked yet, enters turn with Cold tone + <priority> directive!
+        // 0. Owner venting about an interview with profanity (Reflect grades NormalPositive):
+        //    MUST NOT trigger hardcoded keyword abuse or escalate protection gate!
+        let gw_vent = PreGuardRetryGateway::with_reflect_grades(
+            vec!["听着确实挺气人的。".into()],
+            vec![SocialGradeProposal {
+                speaker_id: owner_speaker_id.clone(),
+                grade: SocialGrade::NormalPositive,
+            }],
+        );
+        store
+            .receive_platform(
+                &origin,
+                PlatformMessage {
+                    peer: Peer::Private(owner_uid.into()),
+                    sender: owner_uid.into(),
+                    sender_nick: Some("Owner".into()),
+                    sender_card: None,
+                    sender_role: None,
+                    message_id: "o-vent-1".into(),
+                    occurred_ms: T0 + 500,
+                    segments: vec![Segment::Text(
+                        "今天面试碰到个傻逼面试官，草泥马的破面试".into(),
+                    )],
+                },
+                T0 + 500,
+            )
+            .unwrap();
+        assert_eq!(
+            store.get_protection_gate(&owner_person, T0 + 500).unwrap(),
+            ProtectionGateLevel::None
+        );
+        let view_vent = store.begin_attempt(T0 + 600).unwrap().unwrap();
+        run_turn(&store, &gw_vent, &view_vent, || Ok(T0 + 700)).unwrap();
+        assert_eq!(
+            store.get_protection_gate(&owner_person, T0 + 700).unwrap(),
+            ProtectionGateLevel::None
+        );
+        let abuse_obs_after_vent: i64 = store
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "select count(*) from social_observations where id like 'obs:abuse:%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(abuse_obs_after_vent, 0);
+
+        // 1st Reflect-confirmed severe abuse from Owner (+2 -> Firm): NOT blocked yet,
+        // next turn enters with Cold tone + `<priority>` directive!
+        let gw_abuse = PreGuardRetryGateway::with_reflect_grades(
+            vec!["先冷静一下吧。".into()],
+            vec![SocialGradeProposal {
+                speaker_id: owner_speaker_id.clone(),
+                grade: SocialGrade::SevereAbuse,
+            }],
+        );
         store
             .receive_platform(
                 &origin,
@@ -644,22 +702,15 @@ default_tone = "calm"
                 T0 + 1000,
             )
             .unwrap();
+        let view0 = store.begin_attempt(T0 + 1500).unwrap().unwrap();
+        run_turn(&store, &gw_abuse, &view0, || Ok(T0 + 1600)).unwrap();
         assert_eq!(
-            store.get_protection_gate(&owner_person, T0 + 1000).unwrap(),
+            store.get_protection_gate(&owner_person, T0 + 1600).unwrap(),
             ProtectionGateLevel::Firm
         );
-        let view1 = store.begin_attempt(T0 + 2000).unwrap().unwrap();
-        assert_eq!(view1.tone, "cold");
-        let p1 = view1.persona.as_ref().unwrap();
-        assert_eq!(p1.effective_tone, Some(ToneLevel::Cold));
-        assert_eq!(p1.protection_gate, Some(ProtectionGateLevel::Firm));
-        assert!(
-            p1.priority_boundary_directive
-                .as_deref()
-                .is_some_and(|d| d.contains("<priority>"))
-        );
 
-        // 2nd severe abuse from Owner (+2 -> 4 -> Block): Owner is BLOCKED identically to non-Owner!
+        // 2nd severe abuse from Owner enters under Firm (`cold` + `<priority>`),
+        // and Reflect-confirmed SevereAbuse escalates (+2 -> 4 -> Block)!
         store
             .receive_platform(
                 &origin,
@@ -670,12 +721,23 @@ default_tone = "calm"
                     sender_card: None,
                     sender_role: None,
                     message_id: "o-abuse-2".into(),
-                    occurred_ms: T0 + 3000,
+                    occurred_ms: T0 + 2500,
                     segments: vec![Segment::Text("操你妈滚蛋".into())],
                 },
-                T0 + 3000,
+                T0 + 2500,
             )
             .unwrap();
+        let view1 = store.begin_attempt(T0 + 2800).unwrap().unwrap();
+        assert_eq!(view1.tone, "cold");
+        let p1 = view1.persona.as_ref().unwrap();
+        assert_eq!(p1.effective_tone, Some(ToneLevel::Cold));
+        assert_eq!(p1.protection_gate, Some(ProtectionGateLevel::Firm));
+        assert!(
+            p1.priority_boundary_directive
+                .as_deref()
+                .is_some_and(|d| d.contains("<priority>"))
+        );
+        run_turn(&store, &gw_abuse, &view1, || Ok(T0 + 3000)).unwrap();
         assert_eq!(
             store.get_protection_gate(&owner_person, T0 + 3000).unwrap(),
             ProtectionGateLevel::Block
@@ -901,12 +963,20 @@ default_tone = "calm"
         policy: EndpointPolicy,
         limits: LimitsPolicy,
         drafts: StdMutex<Vec<String>>,
+        reflect_grades: StdMutex<Vec<SocialGradeProposal>>,
         express_inputs: StdMutex<Vec<ExpressInput>>,
         review_calls: StdMutex<Vec<ReviewInput>>,
     }
 
     impl PreGuardRetryGateway {
         fn new(drafts: Vec<String>) -> Self {
+            Self::with_reflect_grades(drafts, Vec::new())
+        }
+
+        fn with_reflect_grades(
+            drafts: Vec<String>,
+            reflect_grades: Vec<SocialGradeProposal>,
+        ) -> Self {
             Self {
                 policy: EndpointPolicy {
                     role: Role::Express,
@@ -929,6 +999,7 @@ default_tone = "calm"
                 },
                 limits: LimitsPolicy::default(),
                 drafts: StdMutex::new(drafts),
+                reflect_grades: StdMutex::new(reflect_grades),
                 express_inputs: StdMutex::new(Vec::new()),
                 review_calls: StdMutex::new(Vec::new()),
             }
@@ -1001,7 +1072,10 @@ default_tone = "calm"
             _: &ReflectInput,
         ) -> Result<RoleResult<ReflectOutput>, ModelError> {
             Ok(RoleResult {
-                value: ReflectOutput::default(),
+                value: ReflectOutput {
+                    social_grades: self.reflect_grades.lock().unwrap().clone(),
+                    ..ReflectOutput::default()
+                },
                 meta: CallMeta::default(),
             })
         }

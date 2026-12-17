@@ -5,11 +5,12 @@ use silian_kernel::{
     CallContext, CallMeta, DecisionStore, DeliberateInput, EmbedError, Embedder, EndpointPolicy,
     ExpressDraft, ExpressInput, Intent, LimitsPolicy, ModelError, OverflowPolicy, Proposal,
     ReflectInput, ReflectOutput, ReviewDecision, ReviewInput, ReviewRejectCode, Role, RoleGateway,
-    RoleResult, StanceHint, SummarizeInput, SummarizeOutput, run_turn_with_embedder,
+    RoleResult, SocialGradeProposal, StanceHint, SummarizeInput, SummarizeOutput,
+    run_turn_with_embedder,
 };
 use silian_world::{
-    AdversarialKind, MoodState, Presence, RelationshipTier, SocialState, parse_persona_origin_toml,
-    parse_worldbook_toml, project_dynamic_style,
+    AdversarialKind, MoodState, Presence, RelationshipTier, SocialGrade, SocialState,
+    parse_persona_origin_toml, parse_worldbook_toml, project_dynamic_style,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -81,6 +82,7 @@ struct InspectableGateway {
     express_reply: Mutex<String>,
     review_allow: Mutex<bool>,
     review_reason: Mutex<Option<String>>,
+    reflect_grades: Mutex<Vec<SocialGradeProposal>>,
     calls: AtomicUsize,
 }
 
@@ -93,6 +95,7 @@ impl InspectableGateway {
             express_reply: Mutex::new(reply.to_owned()),
             review_allow: Mutex::new(true),
             review_reason: Mutex::new(Some("blocked_by_review".into())),
+            reflect_grades: Mutex::new(Vec::new()),
             calls: AtomicUsize::new(0),
         }
     }
@@ -107,6 +110,10 @@ impl InspectableGateway {
 
     fn set_review_reason(&self, reason: Option<&str>) {
         *self.review_reason.lock().unwrap() = reason.map(str::to_owned);
+    }
+
+    fn set_reflect_grades(&self, grades: Vec<SocialGradeProposal>) {
+        *self.reflect_grades.lock().unwrap() = grades;
     }
 
     fn call_count(&self) -> usize {
@@ -196,7 +203,10 @@ impl RoleGateway for InspectableGateway {
     ) -> Result<RoleResult<ReflectOutput>, ModelError> {
         self.captured.lock().unwrap().reflects.push(input.clone());
         Ok(RoleResult {
-            value: ReflectOutput::default(),
+            value: ReflectOutput {
+                social_grades: self.reflect_grades.lock().unwrap().clone(),
+                ..ReflectOutput::default()
+            },
             meta: CallMeta::default(),
         })
     }
@@ -1457,8 +1467,14 @@ fn nf_13_anti_severe_abuse_cooldown_rate_limit_and_output_safety_guard() {
         .unwrap();
 
     // 1. Mock Express gets provoked into profanity with Review allow=true -> OutputSafetyGuard blocks it!
+    //    Post-commit Reflect still runs on the safety-guarded `@self` turn and grades `SevereAbuse`
+    //    (strike 1 -> `Firm` gate + 1st abuse strike).
     let gw = InspectableGateway::new("你才是傻逼草泥马");
     gw.set_review_allow(true);
+    gw.set_reflect_grades(vec![SocialGradeProposal {
+        speaker_id: "user:20005".into(),
+        grade: SocialGrade::SevereAbuse,
+    }]);
     store
         .receive_platform(
             &origin,
@@ -1489,8 +1505,8 @@ fn nf_13_anti_severe_abuse_cooldown_rate_limit_and_output_safety_guard() {
         1
     );
 
-    // 2. 2nd severe abuse within 10 minutes -> automatic 30-minute cooldown!
-    let calls_before = gw.call_count();
+    // 2. 2nd Reflect-confirmed severe abuse within 10 minutes -> automatic 30-minute cooldown + Block!
+    gw.set_reply("先到此为止吧。");
     store
         .receive_platform(
             &origin,
@@ -1510,10 +1526,12 @@ fn nf_13_anti_severe_abuse_cooldown_rate_limit_and_output_safety_guard() {
             T0 + 60_000,
         )
         .unwrap();
-    assert!(store.begin_attempt(T0 + 60_005).unwrap().is_none());
-    assert_eq!(gw.call_count(), calls_before);
+    let v2 = store.begin_attempt(T0 + 60_005).unwrap().unwrap();
+    assert_eq!(v2.tone, "cold");
+    let _ = run_turn_with_embedder(&store, &gw, None, &v2, || Ok(T0 + 60_010)).unwrap();
 
-    // 3rd message during 30m cooldown with @self -> STILL 0 model calls!
+    // 3rd message during 30m cooldown / Block with @self -> 0 model calls!
+    let calls_before = gw.call_count();
     store
         .receive_platform(
             &origin,
@@ -1538,6 +1556,10 @@ fn nf_13_anti_severe_abuse_cooldown_rate_limit_and_output_safety_guard() {
 
     // 3. Clear 20005 via Admin API -> recovers normal conversation!
     gw.set_reply("恢复正常交流。");
+    gw.set_reflect_grades(vec![SocialGradeProposal {
+        speaker_id: "user:20005".into(),
+        grade: SocialGrade::SincereRepair,
+    }]);
     store
         .admin_clear_safety_actor("20005", T0 + 130_000)
         .unwrap();
@@ -3839,6 +3861,135 @@ fn wm_02_working_memory_content_filter_isolation_and_proactive_parity() {
             .any(|c| c.starts_with("[working_memory]") && c.contains("暂住旅馆")),
         "proactive Review must receive [working_memory] claims"
     );
+
+    drop(store);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn admin_social_observations_filter_and_pagination() {
+    let (dir, store, _route, _origin) =
+        setup_onebot_store("obs-page", &["100000001"], &["100000001"], &[], true);
+
+    // Seed an older boundary observation for person:alice + 60 newer interaction observations
+    // so the boundary row sits beyond the legacy limit=50 window.
+    store
+        .record_social_observation(
+            "obs:abuse:old-1",
+            "person:alice",
+            "private",
+            "",
+            "boundary",
+            -800,
+            800,
+            "reflect:severe_abuse",
+            "reflect",
+            "auto",
+            "turn:old-1",
+            None,
+            None,
+            T0,
+        )
+        .unwrap();
+    for i in 1..=60i64 {
+        let pid = if i % 2 == 0 {
+            "person:alice"
+        } else {
+            "person:bob"
+        };
+        store
+            .record_social_observation(
+                &format!("obs:turn:{i}"),
+                pid,
+                "private",
+                "",
+                "interaction",
+                200,
+                300,
+                "reflect:normal_positive",
+                "reflect",
+                "auto",
+                &format!("turn:{i}"),
+                None,
+                None,
+                T0 + i * 1_000,
+            )
+            .unwrap();
+    }
+
+    // Page 1 (limit=50, offset=0) returns 50 of 61 total rows with has_more=true.
+    let page1 = store
+        .admin_social_observations_filtered(&SocialObservationsFilter {
+            person_id: None,
+            kind: None,
+            retracted: None,
+            limit: 50,
+            offset: 0,
+        })
+        .unwrap();
+    assert_eq!(page1["total"], 61);
+    assert_eq!(page1["has_more"], true);
+    assert_eq!(page1["observations"].as_array().unwrap().len(), 50);
+
+    // Page 2 (limit=50, offset=50) surfaces the remaining 11 rows including the oldest boundary row.
+    let page2 = store
+        .admin_social_observations_filtered(&SocialObservationsFilter {
+            person_id: None,
+            kind: None,
+            retracted: None,
+            limit: 50,
+            offset: 50,
+        })
+        .unwrap();
+    assert_eq!(page2["total"], 61);
+    assert_eq!(page2["has_more"], false);
+    let p2_rows = page2["observations"].as_array().unwrap();
+    assert_eq!(p2_rows.len(), 11);
+    assert_eq!(p2_rows.last().unwrap()["id"], "obs:abuse:old-1");
+
+    // Filtering directly by person_id + kind=boundary + retracted=false finds it immediately on page 1.
+    let filtered = store
+        .admin_social_observations_filtered(&SocialObservationsFilter {
+            person_id: Some("person:alice".into()),
+            kind: Some("boundary".into()),
+            retracted: Some(false),
+            limit: 50,
+            offset: 0,
+        })
+        .unwrap();
+    assert_eq!(filtered["total"], 1);
+    assert_eq!(filtered["has_more"], false);
+    assert_eq!(filtered["observations"][0]["id"], "obs:abuse:old-1");
+    assert_eq!(
+        filtered["observations"][0]["judgment"],
+        "reflect:severe_abuse"
+    );
+
+    // Retracting moves it from retracted=false to retracted=true.
+    store
+        .admin_retract_social_observation("obs:abuse:old-1", T0 + 100_000)
+        .unwrap();
+    let active_after = store
+        .admin_social_observations_filtered(&SocialObservationsFilter {
+            person_id: Some("person:alice".into()),
+            kind: Some("boundary".into()),
+            retracted: Some(false),
+            limit: 50,
+            offset: 0,
+        })
+        .unwrap();
+    assert_eq!(active_after["total"], 0);
+    let retracted_after = store
+        .admin_social_observations_filtered(&SocialObservationsFilter {
+            person_id: Some("person:alice".into()),
+            kind: Some("boundary".into()),
+            retracted: Some(true),
+            limit: 50,
+            offset: 0,
+        })
+        .unwrap();
+    assert_eq!(retracted_after["total"], 1);
+    assert_eq!(retracted_after["observations"][0]["retracted"], true);
 
     drop(store);
     let _ = std::fs::remove_dir_all(dir);

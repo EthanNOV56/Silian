@@ -971,6 +971,9 @@ mod tests {
         let prompt = render_role_system_prompt(Role::Reflect);
         assert!(prompt.contains("\"speaker_id\""));
         assert!(prompt.contains("\"grade\""));
+        assert!(prompt.contains("severe_abuse"));
+        assert!(prompt.contains("CRITICAL ATTRIBUTION RULE"));
+        assert!(prompt.contains("third parties"));
         assert!(prompt.contains("NEVER add \"evidence_ids\""));
     }
 
